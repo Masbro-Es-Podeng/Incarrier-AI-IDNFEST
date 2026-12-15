@@ -1,0 +1,36 @@
+"""Application configuration loaded from environment variables."""
+
+from functools import lru_cache
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Runtime settings for the INKARIER AI service."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_env: str = Field(default="development")
+    app_name: str = Field(default="inkarier-ai")
+    log_level: str = Field(default="INFO")
+
+    llm_provider: str = Field(default="mock")
+    llm_model: str = Field(default="mock-star-extractor")
+    llm_api_key: SecretStr = Field(default=SecretStr(""))
+    llm_base_url: str = Field(default="")
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
+
+    extractor_version: str = Field(default="0.1.0")
+    prompt_version: str = Field(default="star_extraction_v1")
+    max_transcript_chars: int = Field(default=12000, gt=0)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return a cached Settings instance."""
+    return Settings()

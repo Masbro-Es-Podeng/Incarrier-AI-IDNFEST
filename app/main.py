@@ -1,0 +1,68 @@
+"""FastAPI application entrypoint for INKARIER STAR Evidence Extractor."""
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.core.config import get_settings
+from app.core.logging import setup_logging
+from app.schemas.evidence import ErrorDetail, ErrorResponse, HealthResponse
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
+    settings = get_settings()
+    logger = setup_logging(settings.log_level)
+
+    application = FastAPI(
+        title="INKARIER STAR Evidence Extractor",
+        version=settings.extractor_version,
+        description="Internal AI service for structured STAR evidence extraction.",
+    )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        """Return consistent 422 error payload without echoing raw transcript content."""
+        fields = [
+            ".".join(str(part) for part in err.get("loc", []))
+            for err in exc.errors()
+        ]
+        detail_msg = "Request validation failed."
+        if fields:
+            detail_msg = f"Request validation failed for: {', '.join(fields)}."
+
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code="VALIDATION_ERROR",
+                message=detail_msg,
+                request_id=request.headers.get("X-Request-ID"),
+            )
+        )
+        return JSONResponse(status_code=422, content=payload.model_dump())
+
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(
+        request: Request, exc: Exception
+    ) -> JSONResponse:
+        """Return safe 500 error without stack traces or secrets."""
+        logger.error("Unhandled internal error on %s", request.url.path)
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code="INTERNAL_SERVER_ERROR",
+                message="An unexpected internal error occurred.",
+                request_id=request.headers.get("X-Request-ID"),
+            )
+        )
+        return JSONResponse(status_code=500, content=payload.model_dump())
+
+    @application.get("/health", response_model=HealthResponse, tags=["health"])
+    def health_check() -> HealthResponse:
+        """Return service liveness status."""
+        return HealthResponse(status="ok", service=settings.app_name)
+
+    return application
+
+
+app = create_app()
