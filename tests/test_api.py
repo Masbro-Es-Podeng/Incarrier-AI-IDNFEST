@@ -76,6 +76,10 @@ def test_extract_endpoint_success_with_mock_llm(api_app) -> None:
             },
         }
     )
+    api_app.dependency_overrides[get_settings] = lambda: Settings(
+        llm_provider="mock",
+        prompt_version="star_extraction_v2",
+    )
     api_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(
         response_text=canned
     )
@@ -103,7 +107,7 @@ def test_extract_endpoint_success_with_mock_llm(api_app) -> None:
     assert body["dimensions"]["situation"]["status"] == "SUPPORTED"
     assert body["dimensions"]["result"]["status"] == "INSUFFICIENT_EVIDENCE"
     assert body["validation"]["all_quotes_verified"] is True
-    assert body["metadata"]["prompt_version"] == "star_extraction_v1"
+    assert body["metadata"]["prompt_version"] == "star_extraction_v2"
     assert "score" not in body
 
 

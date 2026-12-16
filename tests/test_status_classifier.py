@@ -73,6 +73,26 @@ def test_team_only_action_is_classified_as_partial() -> None:
     assert any("kontribusi personal" in msg.casefold() for msg in result.missing_information)
 
 
+def test_team_only_task_is_classified_as_partial() -> None:
+    """Task dimension using only team pronouns ('kami'/'kita') is PARTIAL."""
+    team_task_items = [
+        EvidenceItem(
+            text="Tim diminta mengoptimalkan API.",
+            quote="Kami diminta mengoptimalkan performa API.",
+            source_start=0,
+            source_end=41,
+            verified=True,
+        )
+    ]
+    result = classify_dimension(
+        dimension_name="task",
+        validated_items=team_task_items,
+        missing_information=[],
+    )
+    assert result.status == DimensionStatus.PARTIAL
+    assert any("kontribusi personal" in msg.casefold() for msg in result.missing_information)
+
+
 def test_explicit_partial_flag_is_preserved_when_verified() -> None:
     """Verified evidence flagged as partial produces PARTIAL status."""
     items = [

@@ -9,8 +9,8 @@ _SELF_PRONOUN_RE = re.compile(r"\b(?:saya|aku)\b", flags=re.IGNORECASE)
 _HAS_DIGIT_RE = re.compile(r"\d")
 
 
-def _is_team_only_action(items: list[EvidenceItem]) -> bool:
-    """Return True if all verified action quotes use team pronouns without personal pronouns."""
+def _is_team_only_contribution(items: list[EvidenceItem]) -> bool:
+    """Return True if all verified quotes use team pronouns without personal pronouns."""
     if not items:
         return False
     return all(
@@ -64,7 +64,9 @@ def classify_dimension(
             missing_information=notes,
         )
 
-    if dimension_name == "action" and _is_team_only_action(verified_items):
+    if dimension_name in {"task", "action"} and _is_team_only_contribution(
+        verified_items
+    ):
         clarification = (
             "Kontribusi personal kandidat masih bercampur dengan tindakan tim ('kami'/'kita')."
         )

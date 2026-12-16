@@ -43,6 +43,18 @@ def test_prompt_builder_includes_question_and_transcript() -> None:
     assert "id" in prompt
 
 
+def test_prompt_builder_loads_v2_with_is_partial_guidance() -> None:
+    """Prompt v2 loads cleanly and includes is_partial schema instructions."""
+    prompt = build_star_prompt(
+        question="Ceritakan pengalaman Anda.",
+        transcript="Saya mencoba beberapa hal.",
+        language="id",
+        prompt_version="star_extraction_v2",
+    )
+    assert '"is_partial"' in prompt
+    assert "Saya mencoba beberapa hal." in prompt
+
+
 def test_parse_raw_extraction_handles_json_code_fence() -> None:
     """Parser accepts valid JSON wrapped in markdown code fences."""
     raw_json = """```json
@@ -104,7 +116,10 @@ async def test_extractor_service_with_mock_client() -> None:
         }
     )
     client = MockLLMClient(response_text=canned)
-    service = STARExtractorService(llm_client=client, settings=Settings())
+    service = STARExtractorService(
+        llm_client=client,
+        settings=Settings(prompt_version="star_extraction_v2"),
+    )
 
     request = EvidenceExtractRequest(
         request_id="req-101",
@@ -116,7 +131,7 @@ async def test_extractor_service_with_mock_client() -> None:
     assert response.request_id == "req-101"
     assert response.status == "completed"
     assert response.metadata.model == "mock/mock-star-extractor"
-    assert response.metadata.prompt_version == "star_extraction_v1"
+    assert response.metadata.prompt_version == "star_extraction_v2"
     assert response.dimensions.situation.status == DimensionStatus.SUPPORTED
     assert response.dimensions.action.status == DimensionStatus.SUPPORTED
     assert response.dimensions.task.status == DimensionStatus.INSUFFICIENT_EVIDENCE

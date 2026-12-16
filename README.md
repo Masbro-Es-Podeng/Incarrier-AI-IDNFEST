@@ -27,7 +27,8 @@ Internal Python **FastAPI** AI service untuk mengekstrak bukti wawancara berbasi
 │       ├── mock_client.py           # Mock client lokal tanpa biaya API
 │       └── provider_client.py       # Adapter OpenAI-compatible (Ollama/Groq/Gemini)
 ├── prompts/
-│   └── star_extraction_v1.txt       # Prompt STAR versi 1 + batas untrusted transcript
+│   ├── star_extraction_v1.txt       # Prompt STAR v1
+│   └── star_extraction_v2.txt       # Prompt STAR v2 (mendukung is_partial & batas ketat)
 ├── dataset/
 │   ├── sample_answers.json          # 12 contoh jawaban interview beragam
 │   └── annotations.json             # Skema dan anotasi acuan manusia
@@ -88,7 +89,7 @@ Salin `.env.example` menjadi `.env` (file `.env` sudah masuk `.gitignore` dan **
 | `LLM_BASE_URL` | *(opsional)* | Override base URL OpenAI-compatible |
 | `LLM_TIMEOUT_SECONDS` | `30` | Timeout pemanggilan HTTP ke provider LLM |
 | `EXTRACTOR_VERSION` | `0.1.0` | Versi service pada `metadata` |
-| `PROMPT_VERSION` | `star_extraction_v1` | Nama file prompt di folder `prompts/` |
+| `PROMPT_VERSION` | `star_extraction_v2` | Nama file prompt di folder `prompts/` |
 | `MAX_TRANSCRIPT_CHARS` | `12000` | Batas panjang maksimal karakter transkrip |
 | `INTERNAL_API_KEY` | *(kosong)* | Opsional; jika diisi, request wajib mengirim header `X-Internal-API-Key` |
 

@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
 
     extractor_version: str = Field(default="0.1.0")
-    prompt_version: str = Field(default="star_extraction_v1")
+    prompt_version: str = Field(default="star_extraction_v2")
     max_transcript_chars: int = Field(default=12000, gt=0)
     internal_api_key: SecretStr = Field(default=SecretStr(""))
 
