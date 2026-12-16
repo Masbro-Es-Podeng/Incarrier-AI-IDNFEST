@@ -300,19 +300,3 @@ try {
   clearTimeout(timeout);
 }
 ```
-
----
-
-## 6. Keterbatasan Saat Ini & Pekerjaan Berikutnya
-
-### Keterbatasan yang Diketahui
-1. **Belum tervalidasi dengan LLM nyata pada skala besar:** Smoke test saat ini memakai `MockLLMClient` pada 12 contoh jawaban (`dataset/sample_answers.json`). Jangan mengklaim akurasi produksi sebelum dievaluasi memakai LLM nyata dan diulas oleh minimal 2 annotator manusia.
-2. **Bahasa Indonesia informal & variasi transkrip STT:** Transkrip hasil STT di dunia nyata dapat mengandung salah eja, pengulangan kata, atau singkatan informal yang belum dicakup oleh pencocokan substring berbasis whitespace + `casefold`.
-3. **Belum termasuk scoring akhir & STT:** Sesuai cakupan MVP, service ini belum menghitung skor rubrik STAR 0–4 maupun memproses file audio mentah.
-4. **Dimensi `task` berbasis kata ganti tim (`"kami"`):** Aturan deterministik saat ini baru menurunkan status `action` berbasis `"kami"`/`"kita"` menjadi `PARTIAL`; dimensi `task` masih bergantung pada flag `is_partial` dari LLM.
-
-### Pekerjaan Berikutnya
-1. Sinkronkan kontrak & `INTERNAL_API_KEY` langsung dengan route pemanggil di repositori Hono.js (`Incarrier-Be-IDNFEST`).
-2. Jalankan `python -m scripts.evaluate_samples` menggunakan provider gratis yang dipilih tim (`ollama`, `groq`, atau `gemini`), lalu catat *evidence precision*, *recall*, dan *quote validity rate*.
-3. Perluas `dataset/sample_answers.json` dan `dataset/annotations.json` ke 20–30+ sampel dengan tinjauan *second reviewer* (`second_reviewer_checked: true`).
-4. Tambahkan modul **Deterministic Scorer** terpisah (sesuai PRD v3.0 Section 9.1–9.3) setelah rubrik final disetujui tim.
