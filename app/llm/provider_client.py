@@ -88,10 +88,12 @@ class OpenAICompatibleLLMClient(LLMClient):
             raise LLMRateLimitError("LLM provider rate limit exceeded.")
 
         if response.status_code >= 400:
+            safe_detail = self._extract_safe_error_detail(response)
             logger.warning(
-                "LLM provider HTTP error provider=%s status=%s",
+                "LLM provider HTTP error provider=%s status=%s detail=%s",
                 self._provider,
                 response.status_code,
+                safe_detail,
             )
             raise LLMProviderError(
                 f"LLM provider returned error status {response.status_code}."
@@ -109,6 +111,27 @@ class OpenAICompatibleLLMClient(LLMClient):
             raise LLMProviderError("LLM provider returned empty content.")
 
         return content
+
+    def _extract_safe_error_detail(self, response: httpx.Response) -> str:
+        """Extract a short provider error message without exposing API keys."""
+        detail = ""
+        try:
+            err_json = response.json()
+            if isinstance(err_json, list) and err_json:
+                err_json = err_json[0]
+            if isinstance(err_json, dict):
+                err_obj = err_json.get("error", err_json)
+                if isinstance(err_obj, dict):
+                    detail = str(err_obj.get("message", ""))
+                else:
+                    detail = str(err_obj)
+        except ValueError:
+            detail = response.text
+
+        detail = " ".join(detail.split())[:200]
+        if self._api_key:
+            detail = detail.replace(self._api_key, "[REDACTED]")
+        return detail or "no_detail"
 
 
 def create_llm_client(settings: Settings) -> LLMClient:

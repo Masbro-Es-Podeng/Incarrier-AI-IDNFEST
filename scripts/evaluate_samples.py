@@ -1,5 +1,6 @@
 """Smoke evaluation script for STAR Evidence Extractor against sample annotations."""
 
+import argparse
 import asyncio
 import json
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ async def run_evaluation(
     llm_client: LLMClient | None = None,
     settings: Settings | None = None,
     dataset_dir: Path = DATASET_DIR,
+    delay_seconds: float = 0.0,
 ) -> EvaluationReport:
     """Execute STARExtractorService on sample_answers.json and compare with annotations.json."""
     active_settings = settings or get_settings()
@@ -55,7 +57,9 @@ async def run_evaluation(
     dimension_status_matches = 0
     failure_cases: list[dict[str, Any]] = []
 
-    for sample in samples_data:
+    for index, sample in enumerate(samples_data):
+        if index > 0 and delay_seconds > 0:
+            await asyncio.sleep(delay_seconds)
         req = EvidenceExtractRequest(
             request_id=sample["id"],
             question_id=sample["question_id"],
@@ -127,7 +131,18 @@ async def run_evaluation(
 
 def main() -> None:
     """CLI entrypoint to print JSON evaluation summary."""
-    report = asyncio.run(run_evaluation())
+    parser = argparse.ArgumentParser(
+        description="Run smoke evaluation on STAR dataset samples."
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0.0,
+        help="Delay in seconds between samples (useful for free-tier rate limits).",
+    )
+    args = parser.parse_args()
+
+    report = asyncio.run(run_evaluation(delay_seconds=args.delay))
     print(
         json.dumps(
             {
