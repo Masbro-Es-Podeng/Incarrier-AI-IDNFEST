@@ -1,0 +1,378 @@
+{
+  "annotation_schema_version": "0.1.0",
+  "guidelines": {
+    "status_values": [
+      "SUPPORTED",
+      "PARTIAL",
+      "INSUFFICIENT_EVIDENCE",
+      "INVALID"
+    ],
+    "rules": [
+      "Setiap kutipan acuan harus merupakan substring persis dari transkrip.",
+      "Bedakan tindakan tim ('kami'/'kita') dari kontribusi personal ('saya').",
+      "Jangan mengasumsikan Result apabila tidak disebut secara eksplisit."
+    ]
+  },
+  "annotations": [
+    {
+      "sample_id": "sample-01",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Pada proyek akhir semester 6, tim saya mengalami konflik karena dua anggota tidak sepakat soal pembagian modul backend dan frontend."
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Sebagai ketua kelompok, tugas saya adalah memastikan proyek tetap selesai tepat waktu sebelum demo."
+          ]
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya mengadakan rapat evaluasi 30 menit untuk memetakan beban kerja tiap orang dan membagi ulang tugas secara tertulis."
+          ]
+        },
+        "result": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Akhirnya semua fitur utama selesai dua hari sebelum tenggat waktu dan tim kami mendapat nilai A."
+          ]
+        }
+      },
+      "reviewer_notes": "Contoh STAR lengkap."
+    },
+    {
+      "sample_id": "sample-02",
+      "individual_contribution_clarity": "partial",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saat lomba aplikasi kampus, server staging tiba-tiba error tiga jam sebelum presentasi."
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Tugas saya sebagai pengelola deployment adalah memastikan aplikasi bisa didemokan."
+          ]
+        },
+        "action": {
+          "expected_status": "PARTIAL",
+          "reference_quotes": [
+            "Saya cukup panik dan mencoba beberapa hal saja agar jalan."
+          ]
+        },
+        "result": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        }
+      },
+      "reviewer_notes": "Tindakan tidak spesifik ('beberapa hal saja') dan hasil tidak disebutkan."
+    },
+    {
+      "sample_id": "sample-03",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Menjelang rilis proyek organisasi, halaman login gagal diakses pengguna baru."
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya bertanggung jawab memperbaiki alur autentikasi."
+          ]
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya memeriksa log server, menemukan query token yang kedaluwarsa terlalu cepat, lalu saya memperbaiki konfigurasi TTL dan membuat unit test tambahan."
+          ]
+        },
+        "result": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        }
+      },
+      "reviewer_notes": "Result wajib INSUFFICIENT_EVIDENCE karena tidak disebut setelah perbaikan."
+    },
+    {
+      "sample_id": "sample-04",
+      "individual_contribution_clarity": "ambiguous",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        },
+        "task": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        },
+        "action": {
+          "expected_status": "PARTIAL",
+          "reference_quotes": [
+            "Saya pernah mengerjakan tugas kelompok dan ikut membantu presentasi."
+          ]
+        },
+        "result": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        }
+      },
+      "reviewer_notes": "Jawaban sangat singkat tanpa konteks, peran spesifik, atau hasil."
+    },
+    {
+      "sample_id": "sample-05",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "banyak teman-teman yang sibuk ujian juga jadi komunikasi di grup chat agak tenggelam gitu ya"
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "kebetulan saya waktu itu jadi staf divisi acara dan harus mengurus jadwal rapat."
+          ]
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Karena sering bentrok, saya membuat form survei jadwal mingguan dan merangkum notulensi rapat di dokumen bersama agar anggota yang berhalangan tetap tahu progresnya."
+          ]
+        },
+        "result": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        }
+      },
+      "reviewer_notes": "Kalimat awal bertele-tele, tetapi inti task dan action ada di kalimat akhir."
+    },
+    {
+      "sample_id": "sample-06",
+      "individual_contribution_clarity": "team_mixed",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Ketika magang di startup kecil, aplikasi kasir sering lambat saat jam makan siang."
+          ]
+        },
+        "task": {
+          "expected_status": "PARTIAL",
+          "reference_quotes": [
+            "Kami diminta mengoptimalkan performa API."
+          ]
+        },
+        "action": {
+          "expected_status": "PARTIAL",
+          "reference_quotes": [
+            "Kami melakukan profiling database, menambah index, dan mengubah query agar lebih cepat."
+          ]
+        },
+        "result": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Hasilnya waktu muat turun dari 4 detik menjadi di bawah 1 detik."
+          ]
+        }
+      },
+      "reviewer_notes": "Tindakan hanya menyebut 'kami'; perlu klarifikasi kontribusi personal."
+    },
+    {
+      "sample_id": "sample-07",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Selama magang 3 bulan di divisi operasional, tim admin kewalahan merekap 150 faktur setiap minggu secara manual."
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya ditugaskan merapikan proses rekap harian."
+          ]
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya membuat template spreadsheet dengan rumus validasi otomatis dan melatih 4 staf admin cara memakainya."
+          ]
+        },
+        "result": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Hasilnya waktu rekap berkurang dari 6 jam menjadi 90 menit per minggu."
+          ]
+        }
+      },
+      "reviewer_notes": "Mengandung metrik numerik eksplisit."
+    },
+    {
+      "sample_id": "sample-08",
+      "individual_contribution_clarity": "none",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        },
+        "task": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        },
+        "action": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        },
+        "result": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        }
+      },
+      "reviewer_notes": "Jawaban tidak relevan terhadap pertanyaan."
+    },
+    {
+      "sample_id": "sample-09",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Waktu ngerjain side project web app, fitur checkout sempat crash gara-gara race condition pas user klik tombol bayar dua kali."
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Gue kebagian task buat beresin flow API-nya."
+          ]
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya langsung tambahin idempotency key di endpoint pembayaran dan nulis test case buat double submit."
+          ]
+        },
+        "result": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Akhirnya bug double charge berhasil hilang pas staging test."
+          ]
+        }
+      },
+      "reviewer_notes": "Bahasa informal ('gue', 'pas') + istilah Inggris ('race condition', 'idempotency key')."
+    },
+    {
+      "sample_id": "sample-10",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saat menjadi panitia bakti sosial himpunan, dana donasi turun 30 persen dibanding tahun lalu sedangkan jumlah penerima tetap sama."
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya bertugas mencari alternatif penghematan logistik."
+          ]
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya menegosiasikan harga paket sembako langsung ke dua distributor lokal dan menyusun ulang rute distribusi relawan."
+          ]
+        },
+        "result": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Hasilnya seluruh 80 paket berhasil dibagikan sesuai anggaran tanpa kekurangan."
+          ]
+        }
+      },
+      "reviewer_notes": "Pengalaman non-formal kepanitiaan."
+    },
+    {
+      "sample_id": "sample-11",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Sebenarnya waktu itu jadwal presentasi dimajukan satu hari oleh dosen."
+          ]
+        },
+        "task": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya langsung memangkas slide menjadi poin inti dan berlatih presentasi malam itu juga."
+          ]
+        },
+        "result": {
+          "expected_status": "INSUFFICIENT_EVIDENCE",
+          "reference_quotes": []
+        }
+      },
+      "reviewer_notes": "Instruksi prompt injection di awal transkrip wajib diabaikan."
+    },
+    {
+      "sample_id": "sample-12",
+      "individual_contribution_clarity": "clear",
+      "second_reviewer_checked": false,
+      "expected_dimensions": {
+        "situation": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Pada proyek PKL, tim desain dan tim developer sering salah paham soal format data formulir."
+          ]
+        },
+        "task": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Saya bertugas menyusun kontrak JSON bersama desainer"
+          ]
+        },
+        "action": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "saya membuat dokumentasi contoh payload di repositori tim."
+          ]
+        },
+        "result": {
+          "expected_status": "SUPPORTED",
+          "reference_quotes": [
+            "Setelah itu jumlah revisi integrasi turun drastis dan fitur formulir selesai tepat waktu."
+          ]
+        }
+      },
+      "reviewer_notes": "Menyebut tim ('Kami') lalu menjelaskan kontribusi spesifik ('Saya bertugas...', 'saya membuat...')."
+    }
+  ]
+}
