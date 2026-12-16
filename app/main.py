@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.api.routes.evidence import UnauthorizedInternalError, router as evidence_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.schemas.evidence import ErrorDetail, ErrorResponse, HealthResponse
@@ -57,10 +58,26 @@ def create_app() -> FastAPI:
         )
         return JSONResponse(status_code=500, content=payload.model_dump())
 
+    @application.exception_handler(UnauthorizedInternalError)
+    async def unauthorized_exception_handler(
+        request: Request, exc: UnauthorizedInternalError
+    ) -> JSONResponse:
+        """Return consistent 401 payload when internal API key verification fails."""
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code="UNAUTHORIZED",
+                message="Invalid or missing internal API key.",
+                request_id=request.headers.get("X-Request-ID"),
+            )
+        )
+        return JSONResponse(status_code=401, content=payload.model_dump())
+
     @application.get("/health", response_model=HealthResponse, tags=["health"])
     def health_check() -> HealthResponse:
         """Return service liveness status."""
         return HealthResponse(status="ok", service=settings.app_name)
+
+    application.include_router(evidence_router)
 
     return application
 
