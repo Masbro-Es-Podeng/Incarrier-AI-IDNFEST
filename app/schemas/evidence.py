@@ -113,3 +113,34 @@ class ErrorResponse(BaseModel):
     """Top-level error wrapper."""
 
     error: ErrorDetail
+
+
+class RawEvidenceItem(BaseModel):
+    """Unverified evidence item returned directly by an LLM."""
+
+    text: str = Field(..., min_length=1)
+    quote: str = Field(..., min_length=1)
+
+
+class RawDimensionExtraction(BaseModel):
+    """Raw dimension extraction output before quote validation."""
+
+    evidence: list[RawEvidenceItem] = Field(default_factory=list)
+    missing_information: list[str] = Field(default_factory=list)
+    is_partial: bool = False
+
+
+class RawSTARDimensions(BaseModel):
+    """Raw STAR dimensions returned by an LLM."""
+
+    situation: RawDimensionExtraction
+    task: RawDimensionExtraction
+    action: RawDimensionExtraction
+    result: RawDimensionExtraction
+
+
+class RawSTARExtraction(BaseModel):
+    """Structured JSON contract expected from the LLM extractor."""
+
+    summary: str | None = None
+    dimensions: RawSTARDimensions

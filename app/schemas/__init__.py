@@ -11,6 +11,10 @@ from app.schemas.evidence import (
     ExtractionMetadata,
     ExtractOptions,
     HealthResponse,
+    RawDimensionExtraction,
+    RawEvidenceItem,
+    RawSTARDimensions,
+    RawSTARExtraction,
     STARDimensions,
     ValidationSummary,
 )
@@ -26,6 +30,10 @@ __all__ = [
     "ExtractionMetadata",
     "ExtractOptions",
     "HealthResponse",
+    "RawDimensionExtraction",
+    "RawEvidenceItem",
+    "RawSTARDimensions",
+    "RawSTARExtraction",
     "STARDimensions",
     "ValidationSummary",
 ]
