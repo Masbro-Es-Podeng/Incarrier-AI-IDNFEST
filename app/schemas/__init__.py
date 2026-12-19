@@ -20,6 +20,12 @@ from app.schemas.evidence import (
 )
 
 from app.schemas.feedback import FeedbackResult, RawFeedbackOutput
+from app.schemas.interview import (
+    InterviewEvaluateOptions,
+    InterviewEvaluateRequest,
+    InterviewEvaluateResponse,
+    InterviewEvaluationMetadata,
+)
 from app.schemas.question_bank import (
     CuratedProbe,
     ProbeDimension,
@@ -58,6 +64,10 @@ __all__ = [
     "GovernanceStatus",
     "HealthResponse",
     "InsufficientEvidencePolicy",
+    "InterviewEvaluateOptions",
+    "InterviewEvaluateRequest",
+    "InterviewEvaluateResponse",
+    "InterviewEvaluationMetadata",
     "OverallEvaluationStatus",
     "ProbeDimension",
     "ProbeSuggestion",

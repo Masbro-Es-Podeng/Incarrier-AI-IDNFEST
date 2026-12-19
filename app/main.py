@@ -4,7 +4,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.routes.evidence import UnauthorizedInternalError, router as evidence_router
+from app.api.deps import UnauthorizedInternalError
+from app.api.routes.evidence import router as evidence_router
+from app.api.routes.interview import router as interview_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.schemas.evidence import ErrorDetail, ErrorResponse, HealthResponse
@@ -78,6 +80,7 @@ def create_app() -> FastAPI:
         return HealthResponse(status="ok", service=settings.app_name)
 
     application.include_router(evidence_router)
+    application.include_router(interview_router)
 
     return application
 
