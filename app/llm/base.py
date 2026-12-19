@@ -34,3 +34,9 @@ class LLMClient(ABC):
     @abstractmethod
     async def extract_star_evidence(self, prompt: str) -> str:
         """Send extraction prompt to the LLM and return raw response text."""
+
+    async def generate_json(
+        self, prompt: str, system_prompt: str | None = None
+    ) -> str:
+        """Send a structured JSON prompt to the LLM and return raw response text."""
+        return await self.extract_star_evidence(prompt)

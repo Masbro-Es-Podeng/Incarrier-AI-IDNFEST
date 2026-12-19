@@ -53,3 +53,23 @@ def build_star_prompt(
         .replace("{{language}}", clean_language)
         .replace("{{transcript}}", clean_transcript)
     )
+
+
+def build_feedback_prompt(
+    question: str,
+    scoring_summary: str,
+    verified_quotes: str,
+    missing_information: str,
+    suggested_probe: str,
+    prompt_version: str = "feedback_writer_v1",
+    prompts_dir: Path = PROMPTS_DIR,
+) -> str:
+    """Assemble the grounded feedback writer prompt from deterministic evaluation data."""
+    template = load_prompt_template(prompt_version, prompts_dir=prompts_dir)
+    return (
+        template.replace("{{question}}", normalize_whitespace(question))
+        .replace("{{scoring_summary}}", scoring_summary)
+        .replace("{{verified_quotes}}", verified_quotes)
+        .replace("{{missing_information}}", missing_information)
+        .replace("{{suggested_probe}}", suggested_probe)
+    )

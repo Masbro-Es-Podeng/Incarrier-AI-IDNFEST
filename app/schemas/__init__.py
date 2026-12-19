@@ -19,6 +19,7 @@ from app.schemas.evidence import (
     ValidationSummary,
 )
 
+from app.schemas.feedback import FeedbackResult, RawFeedbackOutput
 from app.schemas.question_bank import (
     CuratedProbe,
     ProbeDimension,
@@ -53,6 +54,7 @@ __all__ = [
     "EvidenceItem",
     "ExtractionMetadata",
     "ExtractOptions",
+    "FeedbackResult",
     "GovernanceStatus",
     "HealthResponse",
     "InsufficientEvidencePolicy",
@@ -64,6 +66,7 @@ __all__ = [
     "QuestionType",
     "RawDimensionExtraction",
     "RawEvidenceItem",
+    "RawFeedbackOutput",
     "RawSTARDimensions",
     "RawSTARExtraction",
     "RubricDimensionName",

@@ -46,7 +46,19 @@ class OpenAICompatibleLLMClient(LLMClient):
         return f"{self._provider}/{self._model}"
 
     async def extract_star_evidence(self, prompt: str) -> str:
-        """Call chat/completions endpoint and return raw assistant content."""
+        """Call chat/completions endpoint for STAR extraction."""
+        return await self.generate_json(
+            prompt=prompt,
+            system_prompt=(
+                "You are a strict STAR interview evidence extractor. "
+                "Output valid JSON only."
+            ),
+        )
+
+    async def generate_json(
+        self, prompt: str, system_prompt: str | None = None
+    ) -> str:
+        """Call chat/completions endpoint and return raw JSON assistant content."""
         if not self._base_url:
             raise LLMProviderError(
                 f"Base URL is not configured for provider '{self._provider}'."
@@ -63,7 +75,8 @@ class OpenAICompatibleLLMClient(LLMClient):
             "messages": [
                 {
                     "role": "system",
-                    "content": "You are a strict STAR interview evidence extractor. Output valid JSON only.",
+                    "content": system_prompt
+                    or "You are a strict assistant. Output valid JSON only.",
                 },
                 {"role": "user", "content": prompt},
             ],

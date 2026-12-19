@@ -1,13 +1,8 @@
 """Core STAR evidence extraction service."""
 
-import json
-import re
-
-from pydantic import ValidationError
-
 from app.core.config import Settings
 from app.core.logging import setup_logging
-from app.llm.base import LLMClient, LLMMalformedOutputError
+from app.llm.base import LLMClient
 from app.schemas.evidence import (
     DimensionResult,
     EvidenceExtractRequest,
@@ -17,39 +12,17 @@ from app.schemas.evidence import (
     STARDimensions,
     ValidationSummary,
 )
+from app.services.json_parser import parse_json_model
 from app.services.prompt_builder import build_star_prompt
 from app.services.quote_validator import validate_evidence_items
 from app.services.status_classifier import classify_dimension
 
 logger = setup_logging()
 
-_CODE_FENCE_RE = re.compile(
-    r"^\s*```(?:json)?\s*(.*?)\s*```\s*$",
-    flags=re.DOTALL | re.IGNORECASE,
-)
-
 
 def parse_raw_extraction(raw_text: str) -> RawSTARExtraction:
     """Parse raw LLM output text into a validated RawSTARExtraction model."""
-    cleaned = raw_text.strip()
-    fence_match = _CODE_FENCE_RE.match(cleaned)
-    if fence_match:
-        cleaned = fence_match.group(1).strip()
-
-    try:
-        parsed = json.loads(cleaned)
-    except json.JSONDecodeError as exc:
-        raise LLMMalformedOutputError("LLM output is not valid JSON.") from exc
-
-    if not isinstance(parsed, dict):
-        raise LLMMalformedOutputError("LLM output JSON root must be an object.")
-
-    try:
-        return RawSTARExtraction.model_validate(parsed)
-    except ValidationError as exc:
-        raise LLMMalformedOutputError(
-            "LLM output JSON does not match expected STAR extraction schema."
-        ) from exc
+    return parse_json_model(raw_text, RawSTARExtraction)
 
 
 class STARExtractorService:
