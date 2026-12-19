@@ -27,6 +27,8 @@ class Settings(BaseSettings):
 
     extractor_version: str = Field(default="0.1.0")
     prompt_version: str = Field(default="star_extraction_v2")
+    rubric_version: str = Field(default="rubric_star_v1")
+    question_bank_version: str = Field(default="question_bank_v1")
     max_transcript_chars: int = Field(default=12000, gt=0)
     internal_api_key: SecretStr = Field(default=SecretStr(""))
 

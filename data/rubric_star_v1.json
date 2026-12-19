@@ -1,0 +1,242 @@
+{
+  "rubric_version": "rubric_star_v1",
+  "status": "review",
+  "language": "id",
+  "owner": "Tim AI/ML INKARIER",
+  "reviewer": "Pending HR/Product Review (OD-09)",
+  "reviewed_at": "2026-12-19",
+  "fairness_notes": [
+    "Pengalaman proyek kuliah, tugas sekolah, PKL/magang, organisasi, dan komunitas diperlakukan setara sebagai bukti STAR yang sah untuk kandidat pemula.",
+    "Dimensi communication_clarity hanya menilai kejelasan alur dan struktur jawaban, bukan aksen, kecepatan bicara, intonasi, gender, atau dialek.",
+    "Level 0 menandakan dimensi tidak disebutkan atau bukti gagal verifikasi, dibedakan secara tegas dari level 1 (disebutkan tetapi sangat lemah/buruk)."
+  ],
+  "insufficient_evidence_policy": {
+    "min_transcript_words": 15,
+    "min_verified_star_dimensions": 2,
+    "require_non_zero_relevance": true
+  },
+  "dimensions": [
+    {
+      "dimension": "situation",
+      "weight": 0.15,
+      "what_is_assessed": "Konteks, kondisi awal, kendala, atau masalah yang dihadapi (boleh dari kuliah, proyek, organisasi, PKL, maupun kerja).",
+      "levels": [
+        {
+          "score": 0,
+          "label": "Tidak Disebutkan / Tidak Terverifikasi",
+          "description": "Tidak ada konteks atau situasi yang disebutkan, atau kutipan gagal verifikasi terhadap transkrip.",
+          "annotated_example": "Saya suka belajar hal baru dan siap bekerja di perusahaan ini."
+        },
+        {
+          "score": 1,
+          "label": "Sangat Umum / Samar",
+          "description": "Menyebut kegiatan secara umum tanpa menjelaskan kondisi, kendala, atau masalah yang dihadapi.",
+          "annotated_example": "Waktu itu saya pernah ikut kegiatan proyek kelompok di kampus."
+        },
+        {
+          "score": 2,
+          "label": "Konteks Dasar Ada, Detail Terbatas",
+          "description": "Menyebutkan latar tempat/kegiatan dan indikasi masalah secara singkat, namun konteks pihak terkait atau kendala belum spesifik.",
+          "annotated_example": "Saat proyek kelompok, jadwal pengerjaan kami sempat terlambat."
+        },
+        {
+          "score": 3,
+          "label": "Konteks & Masalah Cukup Jelas",
+          "description": "Menjelaskan latar kegiatan, kondisi atau masalah yang terjadi, serta pihak yang terdampak secara jelas.",
+          "annotated_example": "Pada proyek akhir semester 6, tim saya mengalami konflik karena dua anggota tidak sepakat soal pembagian modul backend dan frontend."
+        },
+        {
+          "score": 4,
+          "label": "Konteks Spesifik, Konkret & Terukur",
+          "description": "Menjelaskan latar, akar masalah, pihak terkait, serta skala/batasan kondisi secara konkret (misalnya waktu, volume, atau kendala nyata).",
+          "annotated_example": "Selama magang 3 bulan di divisi operasional, tim admin kewalahan merekap 150 faktur setiap minggu secara manual menjelang tutup buku."
+        }
+      ]
+    },
+    {
+      "dimension": "task",
+      "weight": 0.15,
+      "what_is_assessed": "Tanggung jawab, peran, atau target spesifik yang harus dijalankan kandidat.",
+      "levels": [
+        {
+          "score": 0,
+          "label": "Tidak Disebutkan / Tidak Terverifikasi",
+          "description": "Tidak ada penyebutan peran, tugas, atau target kandidat dalam transkrip.",
+          "annotated_example": "Waktu presentasi dimajukan satu hari oleh dosen, saya langsung memangkas slide."
+        },
+        {
+          "score": 1,
+          "label": "Peran Sangat Samar",
+          "description": "Hanya menyebut ikut terlibat tanpa menjelaskan apa tanggung jawab atau target yang diemban.",
+          "annotated_example": "Saya waktu itu hanya ikut membantu teman-teman di kelompok."
+        },
+        {
+          "score": 2,
+          "label": "Tugas Tim atau Peran Umum (Ambigu)",
+          "description": "Menyebutkan target/tugas memakai kata ganti tim ('kami'/'kita') tanpa menegaskan tanggung jawab personal kandidat.",
+          "annotated_example": "Kami diminta mengoptimalkan performa API sebelum peluncuran."
+        },
+        {
+          "score": 3,
+          "label": "Tanggung Jawab Personal Jelas",
+          "description": "Menyebutkan peran atau tugas spesifik kandidat dengan jelas dan langsung.",
+          "annotated_example": "Saya bertanggung jawab memperbaiki alur autentikasi sebelum rilis."
+        },
+        {
+          "score": 4,
+          "label": "Peran Personal & Target Terdefinisi Jelas",
+          "description": "Menjelaskan peran spesifik kandidat sekaligus sasaran/batasan keberhasilan yang harus dicapai.",
+          "annotated_example": "Sebagai ketua kelompok, tugas saya adalah memastikan seluruh fitur utama proyek tetap selesai tepat waktu sebelum demo."
+        }
+      ]
+    },
+    {
+      "dimension": "action",
+      "weight": 0.25,
+      "what_is_assessed": "Tindakan spesifik dan konkret yang dilakukan kandidat sendiri untuk menjawab tugas atau masalah.",
+      "levels": [
+        {
+          "score": 0,
+          "label": "Tidak Disebutkan / Tidak Terverifikasi",
+          "description": "Tidak ada tindakan nyata yang dijelaskan atau seluruh kutipan gagal diverifikasi.",
+          "annotated_example": "Menurut saya komunikasi tim adalah hal yang sangat penting."
+        },
+        {
+          "score": 1,
+          "label": "Tindakan Tidak Spesifik / Sangat Lemah",
+          "description": "Menyebut ada usaha secara samar tanpa langkah konkret atau metode yang dilakukan.",
+          "annotated_example": "Saya cukup panik dan mencoba beberapa hal saja agar jalan."
+        },
+        {
+          "score": 2,
+          "label": "Tindakan Tim atau Terlalu Singkat",
+          "description": "Menyebutkan tindakan dengan kata ganti tim ('kami'/'kita') tanpa memisahkan kontribusi kandidat sendiri, atau baru menyebut satu aksi sangat singkat.",
+          "annotated_example": "Kami melakukan profiling database dan menambah index pada tabel transaksi."
+        },
+        {
+          "score": 3,
+          "label": "Tindakan Personal Konkret",
+          "description": "Menjelaskan langkah nyata yang dilakukan kandidat sendiri dengan jelas.",
+          "annotated_example": "Saya menegosiasikan harga paket sembako langsung ke dua distributor lokal dan menyusun ulang rute distribusi."
+        },
+        {
+          "score": 4,
+          "label": "Rangkaian Tindakan Personal Sistematis & Terperinci",
+          "description": "Menjelaskan beberapa langkah berurutan yang jelas, alasannya, dan keterlibatan langsung kandidat secara spesifik.",
+          "annotated_example": "Saya memeriksa log server, menemukan query token yang kedaluwarsa terlalu cepat, lalu memperbaiki konfigurasi TTL dan membuat unit test tambahan."
+        }
+      ]
+    },
+    {
+      "dimension": "result",
+      "weight": 0.2,
+      "what_is_assessed": "Hasil, dampak, perubahan kondisi, atau pembelajaran eksplisit dari tindakan (tidak wajib berupa angka).",
+      "levels": [
+        {
+          "score": 0,
+          "label": "Tidak Disebutkan / Tidak Terverifikasi",
+          "description": "Tidak ada hasil, dampak, atau pembelajaran yang dinyatakan secara eksplisit (tidak boleh disimpulkan dari Action saja).",
+          "annotated_example": "Saya memperbaiki konfigurasi TTL dan membuat unit test tambahan. (berhenti di situ)"
+        },
+        {
+          "score": 1,
+          "label": "Hasil Samar / Hanya Harapan",
+          "description": "Hanya menyebut pernyataan sangat umum atau harapan tanpa hasil nyata yang terjadi.",
+          "annotated_example": "Semoga setelah itu proyeknya bisa berjalan lebih lancar."
+        },
+        {
+          "score": 2,
+          "label": "Hasil Kualitatif Singkat",
+          "description": "Menyebutkan bahwa masalah selesai atau membaik secara umum tanpa rincian dampak atau pembelajaran.",
+          "annotated_example": "Akhirnya kendala tersebut bisa teratasi sebelum akhir pekan."
+        },
+        {
+          "score": 3,
+          "label": "Dampak Jelas atau Pembelajaran Konkret",
+          "description": "Menjelaskan perubahan kondisi nyata setelah tindakan atau pembelajaran spesifik yang diperoleh kandidat.",
+          "annotated_example": "Setelah itu jumlah revisi integrasi turun drastis dan fitur formulir selesai tepat waktu."
+        },
+        {
+          "score": 4,
+          "label": "Dampak Konkret, Terverifikasi & Terukur",
+          "description": "Menjelaskan outcome spesifik disertai ukuran/angka eksplisit atau bukti dampak yang jelas dari transkrip.",
+          "annotated_example": "Hasilnya waktu rekap berkurang dari 6 jam menjadi 90 menit per minggu tanpa kesalahan input."
+        }
+      ]
+    },
+    {
+      "dimension": "relevance",
+      "weight": 0.15,
+      "what_is_assessed": "Sejauh mana isi jawaban benar-benar menjawab kompetensi dan pertanyaan interview yang diajukan.",
+      "levels": [
+        {
+          "score": 0,
+          "label": "Tidak Relevan",
+          "description": "Jawaban melenceng dari topik pertanyaan atau hanya berisi pernyataan normatif umum.",
+          "annotated_example": "Pertanyaan: Menerima kritik. Jawaban: Saya tertarik melamar karena budaya perusahaan baik."
+        },
+        {
+          "score": 1,
+          "label": "Sangat Minim Keterkaitan",
+          "description": "Hanya menyentuh topik secara sepintas tanpa pengalaman atau konteks yang menjawab inti pertanyaan.",
+          "annotated_example": "Saya pernah kerja kelompok waktu kuliah dan saya suka bekerja bersama orang lain."
+        },
+        {
+          "score": 2,
+          "label": "Relevan Sebagian",
+          "description": "Masih berada di topik yang sesuai, tetapi tidak fokus menjawab inti kompetensi yang ditanyakan.",
+          "annotated_example": "Menceritakan proses teknis proyek ketika ditanya cara menyelesaikan konflik antarpersonel."
+        },
+        {
+          "score": 3,
+          "label": "Relevan dengan Inti Pertanyaan",
+          "description": "Menjawab pertanyaan dengan contoh pengalaman dan konteks yang sesuai kompetensi target.",
+          "annotated_example": "Menceritakan penyelesaian miskomunikasi pembagian tugas ketika ditanya tentang konflik tim."
+        },
+        {
+          "score": 4,
+          "label": "Sangat Relevan & Tepat Sasaran",
+          "description": "Seluruh alur pengalaman langsung menjawab kompetensi pertanyaan dengan konteks, peran, dan tindakan yang selaras.",
+          "annotated_example": "Menjelaskan konflik pembagian modul, peran sebagai koordinator, rapat pemetaan beban kerja, dan selesainya proyek tepat waktu."
+        }
+      ]
+    },
+    {
+      "dimension": "communication_clarity",
+      "weight": 0.1,
+      "what_is_assessed": "Kejelasan alur penyampaian dan struktur cerita jawaban (bukan aksen, gaya bicara, atau pilihan bahasa formal/informal).",
+      "levels": [
+        {
+          "score": 0,
+          "label": "Tidak Terstruktur / Terlalu Pendek",
+          "description": "Jawaban terlalu singkat atau terpotong sehingga alur cerita tidak dapat diikuti.",
+          "annotated_example": "Ya pernah waktu itu bantu saja."
+        },
+        {
+          "score": 1,
+          "label": "Berputar-putar / Sulit Diikuti",
+          "description": "Banyak pengulangan atau pengantar tidak fokus sehingga inti pengalaman sulit ditemukan.",
+          "annotated_example": "Penjelasan bertele-tele tentang kondisi umum sebelum menyebut satu inti tugas secara singkat."
+        },
+        {
+          "score": 2,
+          "label": "Alur Cukup Terbaca meski Lompat",
+          "description": "Inti pesan dapat ditangkap tetapi urutan konteks, aksi, dan hasil kurang runtut atau masih terlalu singkat.",
+          "annotated_example": "Langsung menyebut tindakan tanpa menjelaskan situasi terlebih dahulu."
+        },
+        {
+          "score": 3,
+          "label": "Jelas & Cukup Runtut",
+          "description": "Sebagian besar unsur STAR tersampaikan dengan urutan yang mudah dipahami.",
+          "annotated_example": "Konteks, tugas, dan tindakan dijelaskan berurutan dan jelas, hanya hasil belum dicantumkan."
+        },
+        {
+          "score": 4,
+          "label": "Sangat Jelas, Runtut & Fokus",
+          "description": "Alur cerita mengalir runtut dari Situation -> Task -> Action -> Result secara ringkas dan mudah diverifikasi.",
+          "annotated_example": "Menyampaikan latar masalah, peran pribadi, langkah spesifik, dan hasil akhir dalam alur yang padat dan jelas."
+        }
+      ]
+    }
+  ]
+}

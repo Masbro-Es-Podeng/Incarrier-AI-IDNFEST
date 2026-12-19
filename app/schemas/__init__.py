@@ -19,7 +19,24 @@ from app.schemas.evidence import (
     ValidationSummary,
 )
 
+from app.schemas.question_bank import (
+    CuratedProbe,
+    ProbeDimension,
+    QuestionBank,
+    QuestionItem,
+    QuestionType,
+)
+from app.schemas.rubric import (
+    GovernanceStatus,
+    InsufficientEvidencePolicy,
+    RubricDimensionName,
+    RubricDimensionSpec,
+    RubricLevelDescriptor,
+    STARRubric,
+)
+
 __all__ = [
+    "CuratedProbe",
     "DimensionResult",
     "DimensionStatus",
     "ErrorDetail",
@@ -29,11 +46,21 @@ __all__ = [
     "EvidenceItem",
     "ExtractionMetadata",
     "ExtractOptions",
+    "GovernanceStatus",
     "HealthResponse",
+    "InsufficientEvidencePolicy",
+    "ProbeDimension",
+    "QuestionBank",
+    "QuestionItem",
+    "QuestionType",
     "RawDimensionExtraction",
     "RawEvidenceItem",
     "RawSTARDimensions",
     "RawSTARExtraction",
+    "RubricDimensionName",
+    "RubricDimensionSpec",
+    "RubricLevelDescriptor",
     "STARDimensions",
+    "STARRubric",
     "ValidationSummary",
 ]
