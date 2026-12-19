@@ -119,6 +119,35 @@ async def test_feedback_writer_returns_validated_llm_feedback() -> None:
 
 
 @pytest.mark.asyncio
+async def test_feedback_writer_allows_non_hr_disclaimer_and_probe_quotes() -> None:
+    """Standard 'bukan penilaian HR resmi' disclaimer must not trigger false rejection."""
+    question, extraction, scoring = _sample_scored_context()
+    valid_payload = json.dumps(
+        {
+            "summary": "Ini adalah simulasi latihan AI, bukan penilaian HR resmi.",
+            "strengths": [
+                'Kandidat menjelaskan kendala secara konkret: "halaman login gagal diakses pengguna baru".'
+            ],
+            "improvement_actions": [
+                'Tambahkan hasil akhir dengan menjawab: "Setelah perbaikan diterapkan, bagaimana hasilnya?"'
+            ],
+            "closing_note": "Simulasi latihan ini bukan penilaian HR resmi.",
+        }
+    )
+    writer = FeedbackWriterService(
+        llm_client=MockLLMClient(feedback_response_text=valid_payload),
+        settings=Settings(),
+    )
+    result = await writer.write_feedback(
+        question=question.question,
+        extraction=extraction,
+        scoring=scoring,
+    )
+    assert result.source == "llm_validated"
+    assert result.validation_warnings == []
+
+
+@pytest.mark.asyncio
 async def test_feedback_writer_falls_back_on_timeout_and_malformed_json() -> None:
     """LLM timeout or malformed JSON falls back safely to deterministic template."""
     question, extraction, scoring = _sample_scored_context()

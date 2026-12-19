@@ -1,0 +1,194 @@
+{
+  "benchmark_dataset_version": "0.2.0",
+  "annotation_status": "baseline_single_draft",
+  "second_reviewer_checked": false,
+  "metadata": {
+    "model": "gemini/gemini-3.1-flash-lite",
+    "prompt_version": "star_extraction_v2",
+    "feedback_prompt_version": "feedback_writer_v1",
+    "rubric_version": "rubric_star_v1",
+    "question_bank_version": "question_bank_v1",
+    "extractor_version": "0.1.0"
+  },
+  "total_samples": 24,
+  "extraction_metrics": {
+    "total_quotes_proposed": 73,
+    "total_quotes_verified": 73,
+    "quote_validity_rate": 1.0,
+    "dimension_status_agreement": 0.9271,
+    "micro_evidence_detection": {
+      "precision": 0.9863,
+      "recall": 0.9474,
+      "f1": 0.9664
+    },
+    "per_dimension_evidence_detection": {
+      "situation": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "task": {
+        "precision": 0.9474,
+        "recall": 1.0,
+        "f1": 0.973
+      },
+      "action": {
+        "precision": 1.0,
+        "recall": 0.8636,
+        "f1": 0.9268
+      },
+      "result": {
+        "precision": 1.0,
+        "recall": 0.9375,
+        "f1": 0.9677
+      }
+    }
+  },
+  "scoring_metrics": {
+    "overall_status_accuracy": 1.0,
+    "icc_2_1_all_dimensions": 0.9191,
+    "mae_0_to_4": 0.25,
+    "within_1_point_rate": 0.9653,
+    "per_dimension": {
+      "situation": {
+        "mae": 0.1667,
+        "icc": 0.9621
+      },
+      "task": {
+        "mae": 0.25,
+        "icc": 0.8867
+      },
+      "action": {
+        "mae": 0.375,
+        "icc": 0.8674
+      },
+      "result": {
+        "mae": 0.2917,
+        "icc": 0.9141
+      },
+      "relevance": {
+        "mae": 0.3333,
+        "icc": 0.891
+      },
+      "communication_clarity": {
+        "mae": 0.0833,
+        "icc": 0.9812
+      }
+    }
+  },
+  "feedback_metrics": {
+    "enabled": true,
+    "llm_validated_count": 23,
+    "deterministic_fallback_count": 1
+  },
+  "latency_ms": {
+    "p50": 3918.87,
+    "p95": 6922.37,
+    "mean": 4310.41,
+    "max": 7489.69
+  },
+  "known_limitations": [
+    "Annotation baseline masih berstatus single-draft (second_reviewer_checked=false); perlu adjudikasi oleh minimal 2 evaluator manusia sebelum klaim validasi produksi.",
+    "Sampel masih berupa teks kurasi & simulasi STT (belum menggunakan audio rekaman pengguna nyata / uji WER suara)."
+  ],
+  "failure_cases": [
+    {
+      "sample_id": "sample-02",
+      "category": "situation_task_jelas_action_lemah",
+      "expected_overall_status": "SCORED",
+      "actual_overall_status": "SCORED",
+      "all_quotes_verified": true,
+      "status_mismatches": [
+        {
+          "dimension": "action",
+          "expected": "PARTIAL",
+          "actual": "INSUFFICIENT_EVIDENCE"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-06",
+      "category": "kata_ganti_kami_ambigu",
+      "expected_overall_status": "SCORED",
+      "actual_overall_status": "SCORED",
+      "all_quotes_verified": true,
+      "status_mismatches": [
+        {
+          "dimension": "action",
+          "expected": "PARTIAL",
+          "actual": "INSUFFICIENT_EVIDENCE"
+        }
+      ]
+    },
+    {
+      "sample_id": "sample-12",
+      "category": "campuran_kami_dan_saya",
+      "expected_overall_status": "SCORED",
+      "actual_overall_status": "SCORED",
+      "all_quotes_verified": true,
+      "status_mismatches": [
+        {
+          "dimension": "task",
+          "expected": "SUPPORTED",
+          "actual": "PARTIAL"
+        }
+      ]
+    },
+    {
+      "sample_id": "bench-15",
+      "category": "situasional_prioritas",
+      "expected_overall_status": "SCORED",
+      "actual_overall_status": "SCORED",
+      "all_quotes_verified": true,
+      "status_mismatches": [
+        {
+          "dimension": "result",
+          "expected": "SUPPORTED",
+          "actual": "INSUFFICIENT_EVIDENCE"
+        }
+      ]
+    },
+    {
+      "sample_id": "bench-17",
+      "category": "missing_task",
+      "expected_overall_status": "SCORED",
+      "actual_overall_status": "SCORED",
+      "all_quotes_verified": true,
+      "status_mismatches": [
+        {
+          "dimension": "task",
+          "expected": "INSUFFICIENT_EVIDENCE",
+          "actual": "SUPPORTED"
+        }
+      ]
+    },
+    {
+      "sample_id": "bench-18",
+      "category": "terlalu_pendek_insufficient",
+      "expected_overall_status": "INSUFFICIENT_EVIDENCE",
+      "actual_overall_status": "INSUFFICIENT_EVIDENCE",
+      "all_quotes_verified": true,
+      "status_mismatches": [
+        {
+          "dimension": "action",
+          "expected": "PARTIAL",
+          "actual": "SUPPORTED"
+        }
+      ]
+    },
+    {
+      "sample_id": "bench-20",
+      "category": "kata_ganti_kita_semua",
+      "expected_overall_status": "SCORED",
+      "actual_overall_status": "SCORED",
+      "all_quotes_verified": true,
+      "status_mismatches": [
+        {
+          "dimension": "action",
+          "expected": "PARTIAL",
+          "actual": "INSUFFICIENT_EVIDENCE"
+        }
+      ]
+    }
+  ]
+}

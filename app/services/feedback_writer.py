@@ -18,7 +18,7 @@ logger = setup_logging()
 
 _DOUBLE_QUOTED_RE = re.compile(r'"([^"\n]{15,})"')
 _FORBIDDEN_CLAIM_RE = re.compile(
-    r"\b(?:dijamin\s+lolos|pasti\s+diterima|penilaian\s+hr\s+resmi|skor\s+100)\b",
+    r"\b(?:dijamin\s+lolos|pasti\s+diterima|merupakan\s+penilaian\s+hr\s+resmi|skor\s+100)\b",
     flags=re.IGNORECASE,
 )
 _FAKE_NUMERIC_SCORE_RE = re.compile(
@@ -186,7 +186,8 @@ def validate_feedback_output(
         )
 
     normalized_verified = [normalize_for_match(q) for q in verified_quotes]
-    for quoted_segment in _DOUBLE_QUOTED_RE.findall(combined_text):
+    strengths_text = " ".join(raw_feedback.strengths)
+    for quoted_segment in _DOUBLE_QUOTED_RE.findall(strengths_text):
         norm_seg = normalize_for_match(quoted_segment)
         if not any(norm_seg in vq or vq in norm_seg for vq in normalized_verified):
             violations.append(
@@ -293,8 +294,9 @@ class FeedbackWriterService:
         )
         if violations:
             logger.warning(
-                "Feedback output rejected by validator, using deterministic fallback request_id=%s",
+                "Feedback output rejected by validator, using deterministic fallback request_id=%s reasons=%s",
                 request_id,
+                "; ".join(violations),
             )
             return build_deterministic_fallback_feedback(
                 extraction=extraction,
