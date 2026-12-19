@@ -34,10 +34,17 @@ from app.schemas.rubric import (
     RubricLevelDescriptor,
     STARRubric,
 )
+from app.schemas.scoring import (
+    DimensionScore,
+    OverallEvaluationStatus,
+    ProbeSuggestion,
+    ScoringResult,
+)
 
 __all__ = [
     "CuratedProbe",
     "DimensionResult",
+    "DimensionScore",
     "DimensionStatus",
     "ErrorDetail",
     "ErrorResponse",
@@ -49,7 +56,9 @@ __all__ = [
     "GovernanceStatus",
     "HealthResponse",
     "InsufficientEvidencePolicy",
+    "OverallEvaluationStatus",
     "ProbeDimension",
+    "ProbeSuggestion",
     "QuestionBank",
     "QuestionItem",
     "QuestionType",
@@ -60,6 +69,7 @@ __all__ = [
     "RubricDimensionName",
     "RubricDimensionSpec",
     "RubricLevelDescriptor",
+    "ScoringResult",
     "STARDimensions",
     "STARRubric",
     "ValidationSummary",

@@ -9,13 +9,22 @@ _SELF_PRONOUN_RE = re.compile(r"\b(?:saya|aku)\b", flags=re.IGNORECASE)
 _HAS_DIGIT_RE = re.compile(r"\d")
 
 
-def _is_team_only_contribution(items: list[EvidenceItem]) -> bool:
+def has_self_pronoun(text: str) -> bool:
+    """Return True if text contains explicit first-person singular pronouns."""
+    return bool(_SELF_PRONOUN_RE.search(text))
+
+
+def has_numeric_detail(text: str) -> bool:
+    """Return True if text contains digits indicating concrete figures."""
+    return bool(_HAS_DIGIT_RE.search(text))
+
+
+def is_team_only_contribution(items: list[EvidenceItem]) -> bool:
     """Return True if all verified quotes use team pronouns without personal pronouns."""
     if not items:
         return False
     return all(
-        bool(_TEAM_PRONOUN_RE.search(item.quote))
-        and not bool(_SELF_PRONOUN_RE.search(item.quote))
+        bool(_TEAM_PRONOUN_RE.search(item.quote)) and not has_self_pronoun(item.quote)
         for item in items
     )
 
@@ -25,7 +34,7 @@ def _are_quotes_too_brief(items: list[EvidenceItem]) -> bool:
     if not items:
         return False
     return all(
-        len(item.quote.split()) < 3 and not bool(_HAS_DIGIT_RE.search(item.quote))
+        len(item.quote.split()) < 3 and not has_numeric_detail(item.quote)
         for item in items
     )
 
@@ -64,7 +73,7 @@ def classify_dimension(
             missing_information=notes,
         )
 
-    if dimension_name in {"task", "action"} and _is_team_only_contribution(
+    if dimension_name in {"task", "action"} and is_team_only_contribution(
         verified_items
     ):
         clarification = (
