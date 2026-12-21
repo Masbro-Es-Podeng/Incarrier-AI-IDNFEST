@@ -349,3 +349,37 @@ Service ini menyediakan endpoint yang sesuai dengan Zod `.strict()` schema di `I
 **Menjalankan bersama Hono.js secara lokal:**
 1. Di repo ini, set `INTERNAL_API_KEY=<shared-secret>` di `.env` dan jalankan `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
 2. Di `Incarrier-Be-IDNFEST`, set `AI_SERVICE_BASE_URL=http://127.0.0.1:8000` dan `AI_SERVICE_API_KEY=<shared-secret>` pada `.env`, lalu jalankan `npm run dev`.
+
+---
+
+## 6. Deployment (Docker & Cloud)
+
+Service ini sudah dilengkapi `Dockerfile` dan `.dockerignore` yang membaca `PORT` (default `8000`) serta menyertakan `HEALTHCHECK` ke `GET /health`.
+
+### Build & Run dengan Docker
+
+```bash
+docker build -t inkarier-ai:latest .
+docker run -d --name inkarier-ai \
+  -p 8000:8000 \
+  --env-file .env \
+  -e APP_ENV=production \
+  inkarier-ai:latest
+```
+
+### Variabel Wajib Saat Deploy ke Cloud
+
+Pastikan variabel berikut diset di dashboard platform deploy (jangan commit `.env`):
+- `APP_ENV=production`
+- `LLM_PROVIDER=gemini` *(atau `groq` / `openai_compatible`)*
+- `LLM_MODEL=gemini-3.1-flash-lite`
+- `LLM_API_KEY=<api-key-provider>`
+- `INTERNAL_API_KEY=<secret-acak-minimal-32-karakter>` *(samakan dengan `AI_SERVICE_API_KEY` di backend Hono.js)*
+- `PROMPT_VERSION=star_extraction_v2`
+- `FEEDBACK_PROMPT_VERSION=feedback_writer_v1`
+- `ADAPTIVE_PROMPT_VERSION=adaptive_next_question_v1`
+- `REPORT_PROMPT_VERSION=session_report_v1`
+- `RUBRIC_VERSION=rubric_star_v1`
+- `QUESTION_BANK_VERSION=question_bank_v1`
+
+Setelah container live, isi `AI_SERVICE_BASE_URL=https://<domain-service-ai-anda>` dan `AI_SERVICE_API_KEY=<INTERNAL_API_KEY>` pada environment backend Hono.js (`Incarrier-Be-IDNFEST`).
