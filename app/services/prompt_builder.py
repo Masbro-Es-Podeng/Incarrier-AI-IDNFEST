@@ -73,3 +73,41 @@ def build_feedback_prompt(
         .replace("{{missing_information}}", missing_information)
         .replace("{{suggested_probe}}", suggested_probe)
     )
+
+
+def build_adaptive_question_prompt(
+    locale: str,
+    current_question_count: int,
+    max_questions: int,
+    interview_context_json: str,
+    candidate_profile_json: str,
+    conversation_history_json: str,
+    prompt_version: str = "adaptive_next_question_v1",
+    prompts_dir: Path = PROMPTS_DIR,
+) -> str:
+    """Assemble adaptive single-turn question generation prompt."""
+    template = load_prompt_template(prompt_version, prompts_dir=prompts_dir)
+    return (
+        template.replace("{{locale}}", normalize_whitespace(locale))
+        .replace("{{current_question_count}}", str(current_question_count))
+        .replace("{{max_questions}}", str(max_questions))
+        .replace("{{interview_context}}", interview_context_json)
+        .replace("{{candidate_profile}}", candidate_profile_json)
+        .replace("{{conversation_history}}", _neutralize_delimiters(conversation_history_json))
+    )
+
+
+def build_session_report_prompt(
+    locale: str,
+    session_context_json: str,
+    turns_summary_json: str,
+    prompt_version: str = "session_report_v1",
+    prompts_dir: Path = PROMPTS_DIR,
+) -> str:
+    """Assemble session-level interview report prompt."""
+    template = load_prompt_template(prompt_version, prompts_dir=prompts_dir)
+    return (
+        template.replace("{{locale}}", normalize_whitespace(locale))
+        .replace("{{session_context}}", session_context_json)
+        .replace("{{turns_summary}}", _neutralize_delimiters(turns_summary_json))
+    )

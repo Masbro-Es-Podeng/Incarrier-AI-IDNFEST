@@ -13,10 +13,11 @@ Internal Python **FastAPI** AI service untuk mengekstrak bukti wawancara berbasi
 ├── app/
 │   ├── main.py                      # Entrypoint FastAPI, /health, error handlers
 │   ├── api/
-│   │   ├── deps.py                  # Shared auth, validation, and LLM error mapping
+│   │   ├── deps.py                  # Shared auth (Bearer / X-Internal-API-Key), validation, error mapping
 │   │   └── routes/
 │   │       ├── evidence.py          # POST /internal/ai/v1/evidence/extract
-│   │       └── interview.py         # POST /internal/ai/v1/interview/evaluate
+│   │       ├── interview.py         # POST /internal/ai/v1/interview/evaluate
+│   │       └── hono_v1.py           # /internal/v1/* kontrak strict untuk Incarier-Be-IDNFEST (Hono.js)
 │   ├── core/
 │   │   ├── config.py                # Konfigurasi pydantic-settings (.env)
 │   │   └── logging.py               # Logging aman (tanpa isi transkrip/secret)
@@ -31,6 +32,7 @@ Internal Python **FastAPI** AI service untuk mengekstrak bukti wawancara berbasi
 │   │   ├── scorer.py                # Scoring deterministik 0-4 (6 dimensi PRD)
 │   │   ├── probe_selector.py        # Pemilihan probe terkurasi dari bank soal
 │   │   ├── feedback_writer.py       # Feedback Rina + output validator + fallback
+│   │   ├── hono_adapter.py          # Adapter strict Zod contract untuk Hono.js (/internal/v1/*)
 │   │   └── interview_evaluator.py   # Orkestrasi end-to-end satu giliran interview
 │   └── llm/
 │       ├── base.py                  # Interface LLMClient & exception hierarchy
@@ -42,7 +44,9 @@ Internal Python **FastAPI** AI service untuk mengekstrak bukti wawancara berbasi
 ├── prompts/
 │   ├── star_extraction_v1.txt       # Prompt STAR v1
 │   ├── star_extraction_v2.txt       # Prompt STAR v2 (mendukung is_partial & batas ketat)
-│   └── feedback_writer_v1.txt       # Prompt persona Rina untuk umpan balik grounded
+│   ├── feedback_writer_v1.txt       # Prompt persona Rina untuk umpan balik grounded
+│   ├── adaptive_next_question_v1.txt # Prompt generasi 1 pertanyaan adaptif Rina
+│   └── session_report_v1.txt        # Prompt ringkasan laporan sesi wawancara
 ├── dataset/
 │   ├── sample_answers.json          # 12 contoh jawaban interview beragam
 │   └── annotations.json             # Skema dan anotasi acuan manusia
@@ -95,10 +99,12 @@ Salin `.env.example` menjadi `.env` (file `.env` sudah masuk `.gitignore` dan **
 | `EXTRACTOR_VERSION` | `0.1.0` | Versi service pada `metadata` |
 | `PROMPT_VERSION` | `star_extraction_v2` | Nama file prompt ekstraksi di folder `prompts/` |
 | `FEEDBACK_PROMPT_VERSION` | `feedback_writer_v1` | Nama file prompt feedback Rina di folder `prompts/` |
+| `ADAPTIVE_PROMPT_VERSION` | `adaptive_next_question_v1` | Prompt pertanyaan adaptif untuk `/internal/v1/interview/next-question` |
+| `REPORT_PROMPT_VERSION` | `session_report_v1` | Prompt laporan sesi untuk `/internal/v1/interview/reports` |
 | `RUBRIC_VERSION` | `rubric_star_v1` | File rubrik `0–4` di folder `data/` |
 | `QUESTION_BANK_VERSION` | `question_bank_v1` | File bank soal & probe terkurasi di folder `data/` |
 | `MAX_TRANSCRIPT_CHARS` | `12000` | Batas panjang maksimal karakter transkrip |
-| `INTERNAL_API_KEY` | *(kosong)* | Opsional; jika diisi, request wajib mengirim header `X-Internal-API-Key` |
+| `INTERNAL_API_KEY` | *(kosong)* | Opsional; jika diisi, wajib dikirim via `Authorization: Bearer <key>` atau `X-Internal-API-Key` |
 
 ### Contoh Pengaturan Provider Gratis
 
@@ -331,3 +337,15 @@ try {
   }
 }
 ```
+
+### Kontrak Aktif `Incarrier-Be-IDNFEST` (Hono.js `/internal/v1/*`)
+
+Service ini menyediakan endpoint yang sesuai dengan Zod `.strict()` schema di `Incarrier-Be-IDNFEST` (`src/services/ai-service.client.ts`), menerima autentikasi `Authorization: Bearer <INTERNAL_API_KEY>`:
+
+- `POST /internal/v1/evidence-extractions` — mengekstrak bukti kutipan verbatim (`start_offset`, `end_offset`), menghitung skor `0–100` dari rubrik `0–4`, dan menyusun feedback.
+- `POST /internal/v1/interview/next-question` — menghasilkan 1 pertanyaan adaptif (`is_follow_up`, `parent_turn_id`) dengan dukungan cache `Idempotency-Key`.
+- `POST /internal/v1/interview/reports` — menyusun ringkasan laporan akhir sesi.
+
+**Menjalankan bersama Hono.js secara lokal:**
+1. Di repo ini, set `INTERNAL_API_KEY=<shared-secret>` di `.env` dan jalankan `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
+2. Di `Incarrier-Be-IDNFEST`, set `AI_SERVICE_BASE_URL=http://127.0.0.1:8000` dan `AI_SERVICE_API_KEY=<shared-secret>` pada `.env`, lalu jalankan `npm run dev`.

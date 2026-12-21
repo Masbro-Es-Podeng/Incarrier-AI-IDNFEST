@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.deps import UnauthorizedInternalError
 from app.api.routes.evidence import router as evidence_router
+from app.api.routes.hono_v1 import router as hono_v1_router
 from app.api.routes.interview import router as interview_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
@@ -81,6 +82,7 @@ def create_app() -> FastAPI:
 
     application.include_router(evidence_router)
     application.include_router(interview_router)
+    application.include_router(hono_v1_router)
 
     return application
 

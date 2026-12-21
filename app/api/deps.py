@@ -34,13 +34,18 @@ def verify_internal_api_key(
     request: Request,
     settings: Settings = Depends(get_settings),
 ) -> None:
-    """Enforce X-Internal-API-Key when INTERNAL_API_KEY is configured."""
+    """Enforce X-Internal-API-Key or Authorization Bearer token when INTERNAL_API_KEY is configured."""
     expected_key = settings.internal_api_key.get_secret_value().strip()
     if not expected_key:
         return
 
-    provided_key = request.headers.get("X-Internal-API-Key", "")
-    if not hmac.compare_digest(provided_key, expected_key):
+    provided_key = request.headers.get("X-Internal-API-Key", "").strip()
+    if not provided_key:
+        auth_header = request.headers.get("Authorization", "").strip()
+        if auth_header.lower().startswith("bearer "):
+            provided_key = auth_header[7:].strip()
+
+    if not provided_key or not hmac.compare_digest(provided_key, expected_key):
         raise UnauthorizedInternalError("Invalid internal API key.")
 
 
