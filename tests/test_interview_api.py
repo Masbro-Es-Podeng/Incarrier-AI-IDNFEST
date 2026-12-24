@@ -17,6 +17,10 @@ from app.main import create_app
 def interview_app():
     """Provide isolated FastAPI app instance for interview evaluation tests."""
     application = create_app()
+    application.dependency_overrides[get_settings] = lambda: Settings(
+        internal_api_key=SecretStr(""),
+        llm_provider="mock",
+    )
     yield application
     application.dependency_overrides.clear()
 

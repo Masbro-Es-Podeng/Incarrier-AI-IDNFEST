@@ -101,6 +101,8 @@ Salin `.env.example` menjadi `.env` (file `.env` sudah masuk `.gitignore` dan **
 | `FEEDBACK_PROMPT_VERSION` | `feedback_writer_v1` | Nama file prompt feedback Rina di folder `prompts/` |
 | `ADAPTIVE_PROMPT_VERSION` | `adaptive_next_question_v1` | Prompt pertanyaan adaptif untuk `/internal/v1/interview/next-question` |
 | `REPORT_PROMPT_VERSION` | `session_report_v1` | Prompt laporan sesi untuk `/internal/v1/interview/reports` |
+| `COACHING_PROMPT_VERSION` | `coaching_assistant_v1` | Prompt review, ringkasan, dan instruktur pada `/internal/ai/v1/coaching/*` |
+| `LEARNING_PATH_PROMPT_VERSION` | `learning_path_test_v1` | Prompt generator Learning Path & tes pada `/internal/ai/v1/learning-path/generate` |
 | `RUBRIC_VERSION` | `rubric_star_v1` | File rubrik `0–4` di folder `data/` |
 | `QUESTION_BANK_VERSION` | `question_bank_v1` | File bank soal & probe terkurasi di folder `data/` |
 | `MAX_TRANSCRIPT_CHARS` | `12000` | Batas panjang maksimal karakter transkrip |
@@ -338,17 +340,28 @@ try {
 }
 ```
 
-### Kontrak Aktif `Incarrier-Be-IDNFEST` (Hono.js `/internal/v1/*`)
+### Fitur Coaching, Tracking, Realtime Assessment, & Learning Path (`/internal/ai/v1/*`)
 
-Service ini menyediakan endpoint yang sesuai dengan Zod `.strict()` schema di `Incarrier-Be-IDNFEST` (`src/services/ai-service.client.ts`), menerima autentikasi `Authorization: Bearer <INTERNAL_API_KEY>`:
+Seluruh endpoint berikut memakai autentikasi yang sama (`X-Internal-API-Key` atau `Authorization: Bearer <INTERNAL_API_KEY>`) dan mengembalikan format error konsisten (`401`, `422`, `502`, `503`):
 
-- `POST /internal/v1/evidence-extractions` — mengekstrak bukti kutipan verbatim (`start_offset`, `end_offset`), menghitung skor `0–100` dari rubrik `0–4`, dan menyusun feedback.
-- `POST /internal/v1/interview/next-question` — menghasilkan 1 pertanyaan adaptif (`is_follow_up`, `parent_turn_id`) dengan dukungan cache `Idempotency-Key`.
-- `POST /internal/v1/interview/reports` — menyusun ringkasan laporan akhir sesi.
+- `POST /internal/ai/v1/coaching/review` — Review menyeluruh berbasis bukti terverifikasi, verdict (`READY` / `NEEDS_IMPROVEMENT` / `INSUFFICIENT_EVIDENCE`), checklist perbaikan, dan provenance data asli.
+- `POST /internal/ai/v1/coaching/summary` — Ringkasan (`brief`, `detailed`, atau `bullet_points`) dari satu jawaban maupun multi-turn.
+- `POST /internal/ai/v1/coaching/instructor` — Diagnostik kesalahan terstruktur (`TEAM_ONLY_CONTRIBUTION`, `MISSING_STAR_DIMENSION`, `VAGUE_OR_UNMEASURED_RESULT`, `OFF_TOPIC_OR_LOW_RELEVANCE`, `TOO_SHORT_OR_INCOMPLETE`, `WEAK_STRUCTURE_CLARITY`, `EXCESSIVE_FILLER_WORDS`), panduan instruktur, dan template STAR jujur.
+- `POST /internal/ai/v1/tracking/analyze` — Analisis tren progres lintas waktu, `mastery_level` per dimensi, kesalahan berulang (`persistent` / `occasional` / `improving`), dan `readiness_level`.
+- `POST /internal/ai/v1/assessment/realtime` — Penilaian langsung berbasis data asli & telemetri (WPM, pacing, filler words, cakupan STAR, status `STREAMING_PARTIAL` saat `is_final=false`, serta snapshot kumulatif sesi).
+- `WS /internal/ai/v1/assessment/realtime/ws` — Versi WebSocket streaming untuk penilaian realtime (auth via header `X-Internal-API-Key`, `Authorization: Bearer <key>`, atau query `?api_key=<key>`).
+- `POST /internal/ai/v1/learning-path/generate` — Generator Learning Path & soal tes adaptif (`multiple_choice`, `error_spotting`, `star_scenario`). Set `redact_answer_keys: true` agar `correct_option_id` dihapus dari payload respons dan dikirim tersegel dalam `answer_key_token` (HMAC-SHA256).
+- `POST /internal/ai/v1/learning-path/grade-test` — Penilai tes Learning Path berbasis jawaban asli kandidat (menggunakan `answer_key_token` sebagai sumber kunci jawaban otoritatif saat dikirim).
 
-**Menjalankan bersama Hono.js secara lokal:**
-1. Di repo ini, set `INTERNAL_API_KEY=<shared-secret>` di `.env` dan jalankan `uvicorn app.main:app --host 127.0.0.1 --port 8000`.
-2. Di `Incarrier-Be-IDNFEST`, set `AI_SERVICE_BASE_URL=http://127.0.0.1:8000` dan `AI_SERVICE_API_KEY=<shared-secret>` pada `.env`, lalu jalankan `npm run dev`.
+**Panduan Integrasi Backend Hono.js (`Incarrier-Be-IDNFEST`):**
+1. **Keamanan Kunci Jawaban Learning Path:** Saat memanggil `/learning-path/generate`, selalu kirim `redact_answer_keys: true`. Simpan `answer_key_token` di database backend (jangan pernah dikirim ke browser). Saat user submit jawaban, kirim kembali `items` + `submissions` + `answer_key_token` dari server ke `/learning-path/grade-test`.
+2. **Tracking Progres:** Kumpulkan riwayat evaluasi sesi/tes user dari database backend lalu kirim ke `POST /internal/ai/v1/tracking/analyze`.
+3. **Realtime WebSocket:** Proxy koneksi dari frontend ke `WS /internal/ai/v1/assessment/realtime/ws` melalui backend Hono.js (dengan header `Authorization: Bearer <AI_SERVICE_API_KEY>`).
+
+**Smoke Test Provider Aktif (Live LLM atau Mock):**
+```bash
+python -m scripts.smoke_ai_features
+```
 
 ---
 

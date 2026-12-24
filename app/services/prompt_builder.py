@@ -111,3 +111,50 @@ def build_session_report_prompt(
         .replace("{{session_context}}", session_context_json)
         .replace("{{turns_summary}}", _neutralize_delimiters(turns_summary_json))
     )
+
+
+def build_coaching_prompt(
+    mode: str,
+    language: str,
+    target_role: str,
+    style: str,
+    user_question: str,
+    grounded_data_json: str,
+    prompt_version: str = "coaching_assistant_v1",
+    prompts_dir: Path = PROMPTS_DIR,
+) -> str:
+    """Assemble coaching assistant prompt for review, summary, or instructor modes."""
+    template = load_prompt_template(prompt_version, prompts_dir=prompts_dir)
+    clean_user_q = _neutralize_delimiters(normalize_whitespace(user_question)) if user_question else "(tidak ada)"
+    return (
+        template.replace("{{mode}}", normalize_whitespace(mode))
+        .replace("{{language}}", normalize_whitespace(language))
+        .replace("{{target_role}}", normalize_whitespace(target_role))
+        .replace("{{style}}", normalize_whitespace(style))
+        .replace("{{user_question}}", clean_user_q)
+        .replace("{{grounded_data_json}}", _neutralize_delimiters(grounded_data_json))
+    )
+
+
+def build_learning_path_prompt(
+    language: str,
+    target_role: str,
+    experience_level: str,
+    max_modules: int,
+    questions_per_module: int,
+    allowed_test_types: str,
+    learning_context_json: str,
+    prompt_version: str = "learning_path_test_v1",
+    prompts_dir: Path = PROMPTS_DIR,
+) -> str:
+    """Assemble adaptive learning path and test generator prompt."""
+    template = load_prompt_template(prompt_version, prompts_dir=prompts_dir)
+    return (
+        template.replace("{{language}}", normalize_whitespace(language))
+        .replace("{{target_role}}", normalize_whitespace(target_role))
+        .replace("{{experience_level}}", normalize_whitespace(experience_level))
+        .replace("{{max_modules}}", str(max_modules))
+        .replace("{{questions_per_module}}", str(questions_per_module))
+        .replace("{{allowed_test_types}}", normalize_whitespace(allowed_test_types))
+        .replace("{{learning_context_json}}", _neutralize_delimiters(learning_context_json))
+    )

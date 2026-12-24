@@ -22,6 +22,10 @@ from app.main import create_app
 def api_app():
     """Provide a fresh FastAPI app instance with isolated dependency overrides."""
     application = create_app()
+    application.dependency_overrides[get_settings] = lambda: Settings(
+        internal_api_key=SecretStr(""),
+        llm_provider="mock",
+    )
     yield application
     application.dependency_overrides.clear()
 
@@ -77,6 +81,7 @@ def test_extract_endpoint_success_with_mock_llm(api_app) -> None:
         }
     )
     api_app.dependency_overrides[get_settings] = lambda: Settings(
+        internal_api_key=SecretStr(""),
         llm_provider="mock",
         prompt_version="star_extraction_v2",
     )
@@ -150,7 +155,8 @@ def test_extract_rejects_empty_transcript_with_consistent_422(api_app) -> None:
 def test_extract_rejects_transcript_over_max_chars(api_app) -> None:
     """Transcript exceeding configured max_transcript_chars returns 422 ErrorResponse."""
     api_app.dependency_overrides[get_settings] = lambda: Settings(
-        max_transcript_chars=20
+        internal_api_key=SecretStr(""),
+        max_transcript_chars=20,
     )
     api_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient()
     client = TestClient(api_app)

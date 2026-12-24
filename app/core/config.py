@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     feedback_prompt_version: str = Field(default="feedback_writer_v1")
     adaptive_prompt_version: str = Field(default="adaptive_next_question_v1")
     report_prompt_version: str = Field(default="session_report_v1")
+    coaching_prompt_version: str = Field(default="coaching_assistant_v1")
+    learning_path_prompt_version: str = Field(default="learning_path_test_v1")
     rubric_version: str = Field(default="rubric_star_v1")
     question_bank_version: str = Field(default="question_bank_v1")
     max_transcript_chars: int = Field(default=12000, gt=0)

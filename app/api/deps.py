@@ -2,8 +2,13 @@
 
 import hmac
 
-from fastapi import Depends, Request
+from fastapi import Depends, Request, Security
 from fastapi.responses import JSONResponse
+from fastapi.security import (
+    APIKeyHeader,
+    HTTPAuthorizationCredentials,
+    HTTPBearer,
+)
 
 from app.core.config import Settings, get_settings
 from app.core.logging import setup_logging
@@ -20,9 +25,21 @@ from app.schemas.evidence import ErrorDetail, ErrorResponse
 
 logger = setup_logging()
 
+_api_key_header = APIKeyHeader(name="X-Internal-API-Key", auto_error=False)
+_bearer_scheme = HTTPBearer(auto_error=False)
+
 
 class UnauthorizedInternalError(Exception):
     """Raised when X-Internal-API-Key header fails verification."""
+
+
+def is_valid_internal_api_key(provided_key: str | None, settings: Settings) -> bool:
+    """Return True when provided_key matches INTERNAL_API_KEY (or auth is disabled)."""
+    expected_key = settings.internal_api_key.get_secret_value().strip()
+    if not expected_key:
+        return True
+    cleaned = (provided_key or "").strip()
+    return bool(cleaned) and hmac.compare_digest(cleaned, expected_key)
 
 
 def get_llm_client(settings: Settings = Depends(get_settings)) -> LLMClient:
@@ -31,21 +48,17 @@ def get_llm_client(settings: Settings = Depends(get_settings)) -> LLMClient:
 
 
 def verify_internal_api_key(
-    request: Request,
+    api_key_header: str | None = Security(_api_key_header),
+    bearer_credentials: HTTPAuthorizationCredentials | None = Security(_bearer_scheme),
     settings: Settings = Depends(get_settings),
 ) -> None:
     """Enforce X-Internal-API-Key or Authorization Bearer token when INTERNAL_API_KEY is configured."""
-    expected_key = settings.internal_api_key.get_secret_value().strip()
-    if not expected_key:
-        return
+    provided_key = (api_key_header or "").strip()
+    if not provided_key and bearer_credentials is not None:
+        if bearer_credentials.scheme.lower() == "bearer":
+            provided_key = bearer_credentials.credentials.strip()
 
-    provided_key = request.headers.get("X-Internal-API-Key", "").strip()
-    if not provided_key:
-        auth_header = request.headers.get("Authorization", "").strip()
-        if auth_header.lower().startswith("bearer "):
-            provided_key = auth_header[7:].strip()
-
-    if not provided_key or not hmac.compare_digest(provided_key, expected_key):
+    if not is_valid_internal_api_key(provided_key, settings):
         raise UnauthorizedInternalError("Invalid internal API key.")
 
 
