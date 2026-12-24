@@ -14,7 +14,12 @@ from app.llm.base import (
     LLMTimeoutError,
 )
 from app.llm.mock_client import MockLLMClient
-from app.llm.provider_client import OpenAICompatibleLLMClient, create_llm_client
+from app.llm.provider_client import (
+    OpenAICompatibleLLMClient,
+    close_shared_http_clients,
+    create_llm_client,
+    get_shared_http_client,
+)
 from app.schemas.evidence import DimensionStatus, EvidenceExtractRequest
 from app.services.extractor import STARExtractorService, parse_raw_extraction
 from app.services.prompt_builder import build_star_prompt, normalize_whitespace
@@ -279,3 +284,21 @@ def test_create_llm_client_requires_key_for_cloud_providers() -> None:
         create_llm_client(
             Settings(llm_provider="gemini", llm_api_key=SecretStr(""))
         )
+
+
+@pytest.mark.asyncio
+async def test_shared_http_client_reuses_pool_and_closes_cleanly() -> None:
+    """Pooled httpx client is reused per event loop/timeout and recreated after shutdown."""
+    c1 = get_shared_http_client(30.0)
+    c2 = get_shared_http_client(30.0)
+    assert c1 is c2
+    assert not c1.is_closed
+
+    await close_shared_http_clients()
+    assert c1.is_closed
+
+    c3 = get_shared_http_client(30.0)
+    assert c3 is not c1
+    assert not c3.is_closed
+    await close_shared_http_clients()
+    assert c3.is_closed

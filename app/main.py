@@ -1,5 +1,7 @@
 """FastAPI application entrypoint for INKARIER STAR Evidence Extractor."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -11,7 +13,15 @@ from app.api.routes.hono_v1 import router as hono_v1_router
 from app.api.routes.interview import router as interview_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.llm.provider_client import close_shared_http_clients
 from app.schemas.evidence import ErrorDetail, ErrorResponse, HealthResponse
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    """Manage shared HTTP connection pool lifecycle across app startup and shutdown."""
+    yield
+    await close_shared_http_clients()
 
 
 def create_app() -> FastAPI:
@@ -23,6 +33,7 @@ def create_app() -> FastAPI:
         title="INKARIER STAR Evidence Extractor",
         version=settings.extractor_version,
         description="Internal AI service for structured STAR evidence extraction.",
+        lifespan=_lifespan,
     )
 
     @application.exception_handler(RequestValidationError)

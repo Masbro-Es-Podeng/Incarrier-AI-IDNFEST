@@ -1,5 +1,8 @@
 """Provider-agnostic OpenAI-compatible HTTP client for free/local LLMs."""
 
+import asyncio
+from weakref import WeakKeyDictionary
+
 import httpx
 
 from app.core.config import Settings
@@ -19,6 +22,41 @@ DEFAULT_PROVIDER_BASE_URLS: dict[str, str] = {
     "groq": "https://api.groq.com/openai/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
 }
+
+_POOL_LIMITS = httpx.Limits(
+    max_keepalive_connections=20,
+    max_connections=50,
+    keepalive_expiry=60.0,
+)
+_SHARED_CLIENTS: WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[float, httpx.AsyncClient]
+] = WeakKeyDictionary()
+
+
+def get_shared_http_client(timeout_seconds: float) -> httpx.AsyncClient:
+    """Return a pooled httpx.AsyncClient scoped to the running event loop and timeout."""
+    loop = asyncio.get_running_loop()
+    loop_clients = _SHARED_CLIENTS.get(loop)
+    if loop_clients is None:
+        loop_clients = {}
+        _SHARED_CLIENTS[loop] = loop_clients
+
+    client = loop_clients.get(timeout_seconds)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(timeout=timeout_seconds, limits=_POOL_LIMITS)
+        loop_clients[timeout_seconds] = client
+    return client
+
+
+async def close_shared_http_clients() -> None:
+    """Close and discard all pooled httpx.AsyncClient instances on the running event loop."""
+    loop = asyncio.get_running_loop()
+    loop_clients = _SHARED_CLIENTS.pop(loop, None)
+    if not loop_clients:
+        return
+    for client in loop_clients.values():
+        if not client.is_closed:
+            await client.aclose()
 
 
 class OpenAICompatibleLLMClient(LLMClient):
@@ -84,10 +122,14 @@ class OpenAICompatibleLLMClient(LLMClient):
 
         url = f"{self._base_url}/chat/completions"
         try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout_seconds,
-                transport=self._transport,
-            ) as client:
+            if self._transport is not None:
+                async with httpx.AsyncClient(
+                    timeout=self._timeout_seconds,
+                    transport=self._transport,
+                ) as client:
+                    response = await client.post(url, headers=headers, json=payload)
+            else:
+                client = get_shared_http_client(self._timeout_seconds)
                 response = await client.post(url, headers=headers, json=payload)
         except httpx.TimeoutException as exc:
             logger.warning("LLM request timed out for provider=%s", self._provider)
