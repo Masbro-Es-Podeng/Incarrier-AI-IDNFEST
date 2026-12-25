@@ -25,8 +25,8 @@ def interview_app():
     application.dependency_overrides.clear()
 
 
-def test_evaluate_full_star_pipeline_with_question_bank_lookup(interview_app) -> None:
-    """Endpoint resolves question from question_id, scores deterministically, and writes feedback."""
+def test_evaluate_full_star_pipeline_with_dynamic_question(interview_app) -> None:
+    """Endpoint evaluates dynamic question text, scores deterministically, and writes feedback."""
     canned_extract = json.dumps(
         {
             "summary": "Kandidat menyelesaikan konflik modul tim dengan rapat pemetaan beban kerja.",
@@ -85,6 +85,7 @@ def test_evaluate_full_star_pipeline_with_question_bank_lookup(interview_app) ->
             "request_id": "eval-001",
             "turn_id": "turn-1",
             "question_id": "q-conflict-01",
+            "question": "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
             "language": "id",
             "source_modality": "voice",
             "transcript_edited": True,
@@ -111,7 +112,8 @@ def test_evaluate_full_star_pipeline_with_question_bank_lookup(interview_app) ->
     assert body["feedback"]["source"] == "llm_validated"
     assert 1 <= len(body["feedback"]["improvement_actions"]) <= 2
     assert body["metadata"]["rubric_version"] == "rubric_star_v1"
-    assert body["metadata"]["question_version"] == "1.0.0"
+    assert body["metadata"]["question_bank_version"] is None
+    assert body["metadata"]["question_version"] is None
     assert body["metadata"]["source_modality"] == "voice"
     assert body["metadata"]["transcript_edited"] is True
 
@@ -141,6 +143,7 @@ def test_evaluate_insufficient_evidence_returns_null_score_and_curated_probe(
         json={
             "request_id": "eval-insuff",
             "question_id": "q-conflict-02",
+            "question": "Ceritakan saat terjadi perbedaan pendapat dengan rekan tim.",
             "transcript": "Saya tertarik bekerja di perusahaan ini karena budayanya bagus dan saya suka belajar.",
         },
     )
@@ -150,8 +153,7 @@ def test_evaluate_insufficient_evidence_returns_null_score_and_curated_probe(
     assert body["scoring"]["overall_status"] == "INSUFFICIENT_EVIDENCE"
     assert body["scoring"]["overall_score"] is None
     assert body["scoring"]["overall_percentage"] is None
-    assert body["scoring"]["suggested_probe"]["probe_id"] == "q-conflict-02-s"
-    assert body["scoring"]["suggested_probe"]["source"] == "curated_question_bank"
+    assert body["scoring"]["suggested_probe"]["source"] == "curated_fallback"
     assert body["feedback"] is not None
 
 
@@ -208,6 +210,7 @@ def test_evaluate_falls_back_when_feedback_llm_fails(interview_app) -> None:
         json={
             "request_id": "eval-fb-fallback",
             "question_id": "q-deadline-01",
+            "question": "Ceritakan pengalaman menyelesaikan proyek saat menghadapi tenggat waktu ketat.",
             "transcript": (
                 "Saat lomba aplikasi kampus, server staging error sebelum demo berlangsung. "
                 "Saya bertugas merilis aplikasi tersebut tepat waktu agar bisa didemokan."
@@ -255,6 +258,7 @@ def test_evaluate_enforces_internal_api_key_and_handles_extraction_timeout(
     payload = {
         "request_id": "eval-timeout",
         "question_id": "q-conflict-01",
+        "question": "Ceritakan pengalaman Anda menyelesaikan konflik dalam tim.",
         "transcript": "Saat proyek, saya memimpin rapat penyelesaian konflik tim.",
     }
     unauth = client.post("/internal/ai/v1/interview/evaluate", json=payload)

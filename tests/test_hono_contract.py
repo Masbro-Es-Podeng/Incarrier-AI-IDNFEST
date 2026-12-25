@@ -293,3 +293,33 @@ def test_hono_session_report_endpoint_strict_contract(hono_app) -> None:
     }
     assert body["overall_score"] == 80.0
     assert body["summary_text"] is not None
+
+
+def test_hono_session_report_returns_503_on_llm_error_without_static_fallback(hono_app) -> None:
+    """ADR-015: Session report failure returns 503 instead of hardcoded fallback summary."""
+    from app.llm.base import LLMTimeoutError
+
+    hono_app.dependency_overrides[get_settings] = lambda: Settings(
+        internal_api_key=SecretStr("hono-be-secret")
+    )
+    hono_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(
+        error=LLMTimeoutError("Report synthesis timed out")
+    )
+    client = TestClient(hono_app)
+
+    resp = client.post(
+        "/internal/v1/interview/reports",
+        headers={"Authorization": "Bearer hono-be-secret"},
+        json={
+            "request_id": "req-rep-fail",
+            "session_id": "7f3a1b2c-4d5e-4f6a-8b9c-0d1e2f3a4b5c",
+            "target_role": "Backend Engineer",
+            "company_name": None,
+            "experience_level": "beginner",
+            "interview_type": "technical",
+            "locale": "en-US",
+            "turns": [],
+        },
+    )
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "LLM_TIMEOUT"

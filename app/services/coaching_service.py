@@ -43,7 +43,7 @@ from app.schemas.evidence import (
 )
 from app.schemas.rubric import RubricDimensionName, STARRubric
 from app.schemas.scoring import ScoringResult
-from app.services.content_loader import find_question, load_rubric
+from app.services.content_loader import load_rubric
 from app.services.extractor import STARExtractorService
 from app.services.interview_evaluator import QuestionResolutionError
 from app.services.json_parser import parse_json_model
@@ -793,16 +793,10 @@ class CoachingService:
         transcript: str,
         language: str,
     ) -> tuple[EvidenceExtractResponse, ScoringResult, STARRubric, list[MistakeItem]]:
-        question_item = find_question(
-            question_id=question_id,
-            bank_version=self._settings.question_bank_version,
-        )
-        question_text = question or (
-            question_item.question if question_item is not None else None
-        )
+        question_text = question.strip() if question else None
         if not question_text:
             raise QuestionResolutionError(
-                f"Question text missing and question_id '{question_id}' was not found."
+                "Question text is required; static question_bank lookup has been removed."
             )
 
         extraction = await self._extractor.extract(
@@ -814,18 +808,13 @@ class CoachingService:
                 transcript=transcript,
             )
         )
-        rubric_version = (
-            question_item.rubric_version
-            if question_item is not None
-            else self._settings.rubric_version
-        )
-        rubric = load_rubric(rubric_version)
+        rubric = load_rubric(self._settings.rubric_version)
         scoring = score_star_evidence(
             extraction=extraction,
             question_text=question_text,
             transcript=transcript,
             rubric=rubric,
-            question_item=question_item,
+            question_item=None,
         )
         mistakes = detect_mistakes(
             extraction, scoring, transcript, rubric, language=language

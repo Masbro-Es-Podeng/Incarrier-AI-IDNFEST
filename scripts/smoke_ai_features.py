@@ -70,6 +70,7 @@ async def run_smoke() -> int:
                     request_id="smoke-review",
                     target_role="Backend Developer",
                     question_id="q-conflict-01",
+                    question="Ceritakan pengalaman saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
                     transcript=_SAMPLE_TRANSCRIPT,
                 )
             ),
@@ -83,6 +84,7 @@ async def run_smoke() -> int:
                     target_role="Backend Developer",
                     style="brief",
                     question_id="q-conflict-01",
+                    question="Ceritakan pengalaman saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
                     transcript=_SAMPLE_TRANSCRIPT,
                 )
             ),
@@ -95,6 +97,7 @@ async def run_smoke() -> int:
                     request_id="smoke-instructor",
                     target_role="Backend Developer",
                     question_id="q-conflict-01",
+                    question="Ceritakan pengalaman saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
                     transcript=_SAMPLE_TRANSCRIPT,
                     user_question="Apa yang paling perlu ditingkatkan?",
                 )
@@ -136,6 +139,7 @@ async def run_smoke() -> int:
                     session_id="smoke-sess",
                     turn_id="smoke-turn-1",
                     question_id="q-conflict-01",
+                    question="Ceritakan pengalaman saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
                     transcript=_SAMPLE_TRANSCRIPT,
                     is_final=True,
                     telemetry=RealtimeTelemetry(

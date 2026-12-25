@@ -121,22 +121,41 @@ class OpenAICompatibleLLMClient(LLMClient):
         }
 
         url = f"{self._base_url}/chat/completions"
-        try:
-            if self._transport is not None:
-                async with httpx.AsyncClient(
-                    timeout=self._timeout_seconds,
-                    transport=self._transport,
-                ) as client:
+        max_attempts = 1 if self._transport is not None else 3
+        response: httpx.Response | None = None
+        for attempt in range(max_attempts):
+            try:
+                if self._transport is not None:
+                    async with httpx.AsyncClient(
+                        timeout=self._timeout_seconds,
+                        transport=self._transport,
+                    ) as client:
+                        response = await client.post(url, headers=headers, json=payload)
+                else:
+                    client = get_shared_http_client(self._timeout_seconds)
                     response = await client.post(url, headers=headers, json=payload)
-            else:
-                client = get_shared_http_client(self._timeout_seconds)
-                response = await client.post(url, headers=headers, json=payload)
-        except httpx.TimeoutException as exc:
-            logger.warning("LLM request timed out for provider=%s", self._provider)
-            raise LLMTimeoutError("LLM provider request timed out.") from exc
-        except httpx.HTTPError as exc:
-            logger.warning("LLM transport error for provider=%s", self._provider)
-            raise LLMProviderError("Unable to reach LLM provider.") from exc
+            except httpx.TimeoutException as exc:
+                logger.warning("LLM request timed out for provider=%s", self._provider)
+                raise LLMTimeoutError("LLM provider request timed out.") from exc
+            except httpx.HTTPError as exc:
+                logger.warning("LLM transport error for provider=%s", self._provider)
+                raise LLMProviderError("Unable to reach LLM provider.") from exc
+
+            if response.status_code in {502, 503, 504} and attempt < max_attempts - 1:
+                delay = 1.5 * (attempt + 1)
+                logger.warning(
+                    "Transient LLM HTTP %s for provider=%s; retrying in %.1fs (%d/%d)",
+                    response.status_code,
+                    self._provider,
+                    delay,
+                    attempt + 1,
+                    max_attempts,
+                )
+                await asyncio.sleep(delay)
+                continue
+            break
+
+        assert response is not None
 
         if response.status_code == 429:
             logger.warning("LLM rate limit reached for provider=%s", self._provider)
@@ -189,10 +208,17 @@ class OpenAICompatibleLLMClient(LLMClient):
         return detail or "no_detail"
 
 
+_PRODUCTION_ENVS = {"production", "prod", "staging"}
+
+
 def create_llm_client(settings: Settings) -> LLMClient:
     """Instantiate an LLMClient based on runtime settings."""
     provider = settings.llm_provider.strip().lower()
     if provider == "mock":
+        if settings.app_env.strip().lower() in _PRODUCTION_ENVS:
+            raise LLMProviderError(
+                "Mock LLM provider is strictly forbidden in production/staging environments."
+            )
         return MockLLMClient(model=f"mock/{settings.llm_model}")
 
     base_url = settings.llm_base_url.strip() or DEFAULT_PROVIDER_BASE_URLS.get(

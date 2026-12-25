@@ -33,10 +33,18 @@ class UnauthorizedInternalError(Exception):
     """Raised when X-Internal-API-Key header fails verification."""
 
 
+_PRODUCTION_ENVS = {"production", "prod", "staging"}
+
+
 def is_valid_internal_api_key(provided_key: str | None, settings: Settings) -> bool:
-    """Return True when provided_key matches INTERNAL_API_KEY (or auth is disabled)."""
+    """Return True when provided_key matches INTERNAL_API_KEY.
+
+    Fail-closed in production/staging if INTERNAL_API_KEY is unset.
+    """
     expected_key = settings.internal_api_key.get_secret_value().strip()
     if not expected_key:
+        if settings.app_env.strip().lower() in _PRODUCTION_ENVS:
+            return False
         return True
     cleaned = (provided_key or "").strip()
     return bool(cleaned) and hmac.compare_digest(cleaned, expected_key)

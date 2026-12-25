@@ -18,14 +18,14 @@ from app.schemas.evidence import (
     ValidationSummary,
 )
 from app.schemas.feedback import RawFeedbackOutput
-from app.services.content_loader import find_question, load_rubric
+from app.services.content_loader import load_rubric
 from app.services.feedback_writer import FeedbackWriterService
 from app.services.scorer import score_star_evidence
 
 
 def _sample_scored_context():
     rubric = load_rubric("rubric_star_v1")
-    question = find_question("q-problem-01")
+    question_text = "Ceritakan masalah teknis autentikasi yang pernah Anda selesaikan."
     transcript = (
         "Menjelang rilis proyek organisasi, halaman login gagal diakses pengguna baru. "
         "Saya bertanggung jawab memperbaiki alur autentikasi. Saya memeriksa log server, "
@@ -90,12 +90,12 @@ def _sample_scored_context():
     )
     scoring = score_star_evidence(
         extraction=extraction,
-        question_text=question.question,
+        question_text=question_text,
         transcript=transcript,
         rubric=rubric,
-        question_item=question,
+        question_item=None,
     )
-    return question, extraction, scoring
+    return question_text, extraction, scoring
 
 
 @pytest.mark.asyncio
@@ -105,7 +105,7 @@ async def test_feedback_writer_returns_validated_llm_feedback() -> None:
     service = FeedbackWriterService(llm_client=MockLLMClient(), settings=Settings())
 
     result = await service.write_feedback(
-        question=question.question,
+        question=question,
         extraction=extraction,
         scoring=scoring,
         request_id="fb-01",
@@ -139,7 +139,7 @@ async def test_feedback_writer_allows_non_hr_disclaimer_and_probe_quotes() -> No
         settings=Settings(),
     )
     result = await writer.write_feedback(
-        question=question.question,
+        question=question,
         extraction=extraction,
         scoring=scoring,
     )
@@ -157,7 +157,7 @@ async def test_feedback_writer_falls_back_on_timeout_and_malformed_json() -> Non
         settings=Settings(),
     )
     timeout_fb = await timeout_writer.write_feedback(
-        question=question.question,
+        question=question,
         extraction=extraction,
         scoring=scoring,
         request_id="fb-timeout",
@@ -171,7 +171,7 @@ async def test_feedback_writer_falls_back_on_timeout_and_malformed_json() -> Non
         settings=Settings(),
     )
     bad_fb = await bad_json_writer.write_feedback(
-        question=question.question,
+        question=question,
         extraction=extraction,
         scoring=scoring,
         request_id="fb-bad",
@@ -197,7 +197,7 @@ async def test_feedback_writer_rejects_fabricated_quote_citation() -> None:
     )
 
     result = await writer.write_feedback(
-        question=question.question,
+        question=question,
         extraction=extraction,
         scoring=scoring,
     )
@@ -210,7 +210,7 @@ async def test_feedback_writer_rejects_fabricated_quote_citation() -> None:
 async def test_feedback_writer_rejects_fake_score_when_insufficient_evidence() -> None:
     """Feedback stating a numeric score when overall_status is INSUFFICIENT_EVIDENCE is rejected."""
     rubric = load_rubric("rubric_star_v1")
-    question = find_question("q-conflict-02")
+    question_text = "Ceritakan pengalaman Anda menghadapi perbedaan pendapat di tim."
     empty_dim = DimensionResult(
         status=DimensionStatus.INSUFFICIENT_EVIDENCE,
         evidence=[],
@@ -235,10 +235,10 @@ async def test_feedback_writer_rejects_fake_score_when_insufficient_evidence() -
     )
     scoring = score_star_evidence(
         extraction=extraction,
-        question_text=question.question,
+        question_text=question_text,
         transcript="Saya suka belajar hal baru.",
         rubric=rubric,
-        question_item=question,
+        question_item=None,
     )
 
     fake_score_payload = json.dumps(
@@ -254,7 +254,7 @@ async def test_feedback_writer_rejects_fake_score_when_insufficient_evidence() -
         settings=Settings(),
     )
     result = await writer.write_feedback(
-        question=question.question,
+        question=question_text,
         extraction=extraction,
         scoring=scoring,
     )

@@ -250,7 +250,6 @@ async def run_benchmark(
             "prompt_version": active_settings.prompt_version,
             "feedback_prompt_version": active_settings.feedback_prompt_version,
             "rubric_version": active_settings.rubric_version,
-            "question_bank_version": active_settings.question_bank_version,
             "extractor_version": active_settings.extractor_version,
         },
         "total_samples": len(samples),

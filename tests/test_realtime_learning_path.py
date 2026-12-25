@@ -33,6 +33,12 @@ _FULL_STAR_TRANSCRIPT = (
 )
 
 
+_SAMPLE_QUESTION = (
+    "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim "
+    "dan bagaimana Anda menyelesaikannya."
+)
+
+
 def test_realtime_assessment_with_telemetry_and_session_snapshot(rt_app) -> None:
     """Computes exact WPM, optimal pacing, filler metrics, provenance, and cumulative snapshot."""
     client = TestClient(rt_app)
@@ -47,6 +53,7 @@ def test_realtime_assessment_with_telemetry_and_session_snapshot(rt_app) -> None
             "session_id": "sess-live-1",
             "turn_id": "turn-2",
             "question_id": "q-conflict-01",
+            "question": _SAMPLE_QUESTION,
             "transcript": _FULL_STAR_TRANSCRIPT,
             "is_final": True,
             "telemetry": {
@@ -88,6 +95,7 @@ def test_realtime_assessment_without_duration_does_not_guess_wpm(rt_app) -> None
             "session_id": "sess-live-2",
             "turn_id": "turn-1",
             "question_id": "q-conflict-01",
+            "question": _SAMPLE_QUESTION,
             "transcript": _FULL_STAR_TRANSCRIPT,
             "is_final": True,
         },
@@ -107,6 +115,7 @@ def test_realtime_assessment_streaming_partial_vs_final_insufficient(rt_app) -> 
             "session_id": "sess-stream",
             "turn_id": "turn-1",
             "question_id": "q-conflict-01",
+            "question": _SAMPLE_QUESTION,
             "transcript": "Waktu itu di proyek.",
             "is_final": False,
         },
@@ -122,6 +131,7 @@ def test_realtime_assessment_streaming_partial_vs_final_insufficient(rt_app) -> 
             "session_id": "sess-stream",
             "turn_id": "turn-1",
             "question_id": "q-conflict-01",
+            "question": _SAMPLE_QUESTION,
             "transcript": "Waktu itu di proyek.",
             "is_final": True,
         },
@@ -158,8 +168,8 @@ def test_learning_path_generate_prioritizes_weakest_dimensions(rt_app) -> None:
         assert types == {"multiple_choice", "error_spotting", "star_scenario"}
 
 
-def test_learning_path_generate_fallback_on_llm_error(rt_app) -> None:
-    """Generator falls back deterministically using rubric & question bank on LLM error."""
+def test_learning_path_generate_returns_error_on_llm_failure_without_static_fallback(rt_app) -> None:
+    """ADR-015: Generator returns 503 LLM_TIMEOUT on LLM error instead of static fallback modules."""
     rt_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(
         error=LLMTimeoutError("Generator timeout")
     )
@@ -174,11 +184,8 @@ def test_learning_path_generate_fallback_on_llm_error(rt_app) -> None:
             "include_test_types": ["multiple_choice", "error_spotting", "star_scenario"],
         },
     )
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["source"] == "deterministic_fallback"
-    assert len(data["modules"]) == 2
-    assert all(len(m["test_items"]) == 3 for m in data["modules"])
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "LLM_TIMEOUT"
 
 
 def test_learning_path_grade_test_mixed_items(rt_app) -> None:
@@ -281,6 +288,7 @@ def test_realtime_websocket_auth_and_streaming() -> None:
                 "session_id": "ws-sess-1",
                 "turn_id": "t1",
                 "question_id": "q-conflict-01",
+                "question": _SAMPLE_QUESTION,
                 "transcript": "Waktu itu di proyek.",
                 "is_final": False,
             }
@@ -299,6 +307,7 @@ def test_realtime_websocket_auth_and_streaming() -> None:
                 "session_id": "ws-sess-1",
                 "turn_id": "t1",
                 "question_id": "q-conflict-01",
+                "question": _SAMPLE_QUESTION,
                 "transcript": _FULL_STAR_TRANSCRIPT,
                 "is_final": True,
             }
@@ -316,6 +325,7 @@ def test_realtime_websocket_auth_and_streaming() -> None:
                 "session_id": "ws-sess-2",
                 "turn_id": "t1",
                 "question_id": "q-conflict-01",
+                "question": _SAMPLE_QUESTION,
                 "transcript": _FULL_STAR_TRANSCRIPT,
                 "is_final": True,
             }
@@ -387,12 +397,28 @@ def test_learning_path_redacted_answer_key_token_security(rt_app) -> None:
     assert tampered.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
-def test_learning_path_english_fallback_and_grading(rt_app) -> None:
-    """English language produces English fallback modules and grading feedback."""
+def test_learning_path_english_timeout_fails_closed_and_mock_grading_works(rt_app) -> None:
+    """ADR-015: LLM timeout fails closed with 503 (no static fallback); English LLM path & grading work."""
     rt_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(
-        error=LLMTimeoutError("Force English LP fallback")
+        error=LLMTimeoutError("Force English LP timeout")
     )
     client = TestClient(rt_app)
+    failed = client.post(
+        "/internal/ai/v1/learning-path/generate",
+        json={
+            "target_role": "Backend Engineer",
+            "language": "en",
+            "weak_dimensions": ["action"],
+            "max_modules": 1,
+            "questions_per_module": 2,
+            "include_test_types": ["multiple_choice", "error_spotting"],
+            "redact_answer_keys": True,
+        },
+    )
+    assert failed.status_code == 503
+    assert failed.json()["error"]["code"] == "LLM_TIMEOUT"
+
+    rt_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient()
     gen = client.post(
         "/internal/ai/v1/learning-path/generate",
         json={
@@ -407,7 +433,6 @@ def test_learning_path_english_fallback_and_grading(rt_app) -> None:
     )
     assert gen.status_code == 200
     lp = gen.json()
-    assert "targeted learning path" in lp["summary"].lower()
     mod = lp["modules"][0]
     graded = client.post(
         "/internal/ai/v1/learning-path/grade-test",
@@ -418,7 +443,7 @@ def test_learning_path_english_fallback_and_grading(rt_app) -> None:
             "answer_key_token": lp["answer_key_token"],
             "items": mod["test_items"],
             "submissions": [
-                {"item_id": mod["test_items"][0]["item_id"], "selected_option_id": "C"},
+                {"item_id": mod["test_items"][0]["item_id"], "selected_option_id": "B"},
                 {"item_id": mod["test_items"][1]["item_id"], "selected_option_id": "B"},
             ],
         },
@@ -427,3 +452,82 @@ def test_learning_path_english_fallback_and_grading(rt_app) -> None:
     res = graded.json()["item_results"]
     assert res[0]["feedback"].startswith("Correct!")
     assert res[1]["feedback"].startswith("Incorrect")
+
+
+def test_learning_path_normalizes_minor_llm_difficulty_and_option_case_without_fallback(rt_app) -> None:
+    """Phase 6D regression: minor LLM casing/alias quirks normalize cleanly; malformed root still fails 502."""
+    import json
+
+    canned = json.dumps(
+        {
+            "summary": "Fokus meningkatkan dampak terukur pada Result.",
+            "modules": [
+                {
+                    "module_id": "mod-1",
+                    "order": 1,
+                    "title": "Dampak Terukur",
+                    "target_dimension": "RESULT",
+                    "priority": "HIGH",
+                    "objective": "Menulis hasil konkret.",
+                    "estimated_minutes": 20,
+                    "pass_threshold_score": 70,
+                    "practice_tips": ["Sertakan metrik."],
+                    "test_items": [
+                        {
+                            "item_id": "q1",
+                            "test_type": "multiple_choice",
+                            "target_dimension": "RESULT",
+                            "difficulty": "beginner",
+                            "prompt": "Pilih kalimat Result terbaik.",
+                            "options": [
+                                {"option_id": "a", "text": "Berjalan baik."},
+                                {"option_id": "b", "text": "Latensi turun 80%."},
+                            ],
+                            "correct_option_id": "b",
+                            "explanation": "Opsi B terukur.",
+                            "expected_elements": [],
+                            "points": 50,
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    rt_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(responder=lambda _: canned)
+    client = TestClient(rt_app)
+    ok = client.post(
+        "/internal/ai/v1/learning-path/generate",
+        json={
+            "target_role": "Backend Engineer",
+            "experience_level": "junior",
+            "language": "id",
+            "weak_dimensions": ["result"],
+            "max_modules": 1,
+            "questions_per_module": 1,
+            "include_test_types": ["multiple_choice"],
+            "redact_answer_keys": False,
+        },
+    )
+    assert ok.status_code == 200
+    item = ok.json()["modules"][0]["test_items"][0]
+    assert item["difficulty"] == "junior"
+    assert item["correct_option_id"] == "B"
+    assert item["target_dimension"] == "result"
+
+    # Truly invalid JSON still fails closed with 502 (no static fallback)
+    rt_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(
+        responder=lambda _: "not-valid-json"
+    )
+    bad = client.post(
+        "/internal/ai/v1/learning-path/generate",
+        json={
+            "target_role": "Backend Engineer",
+            "experience_level": "junior",
+            "language": "id",
+            "weak_dimensions": ["result"],
+            "max_modules": 1,
+            "questions_per_module": 1,
+            "include_test_types": ["multiple_choice"],
+        },
+    )
+    assert bad.status_code == 502

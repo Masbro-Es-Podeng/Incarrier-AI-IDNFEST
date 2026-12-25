@@ -53,7 +53,7 @@ class InterviewEvaluationMetadata(BaseModel):
     prompt_version: str
     feedback_prompt_version: str
     rubric_version: str
-    question_bank_version: str
+    question_bank_version: str | None = None
     question_version: str | None = None
     extractor_version: str
     source_modality: Literal["voice", "text"]
