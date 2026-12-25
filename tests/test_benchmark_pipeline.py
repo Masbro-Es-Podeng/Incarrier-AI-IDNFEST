@@ -8,7 +8,6 @@ import pytest
 from app.core.config import Settings
 from app.llm.mock_client import MockLLMClient
 from app.schemas.rubric import RubricDimensionName
-from app.services.content_loader import find_question
 from app.services.quote_validator import verify_quote
 from scripts.benchmark_pipeline import run_benchmark
 
@@ -32,7 +31,7 @@ def test_benchmark_dataset_and_annotations_integrity() -> None:
     assert set(samples_by_id.keys()) == {item["sample_id"] for item in annotations}
 
     for sample in samples:
-        assert find_question(sample["question_id"]) is not None
+        assert isinstance(sample.get("question"), str) and len(sample["question"].strip()) > 0
 
     for ann in annotations:
         transcript = samples_by_id[ann["sample_id"]]["transcript"]

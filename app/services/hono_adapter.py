@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import Settings
 from app.core.logging import setup_logging
-from app.llm.base import LLMClient, LLMError
+from app.llm.base import LLMClient
 from app.schemas.evidence import DimensionResult, DimensionStatus, EvidenceExtractRequest
 from app.schemas.hono_contract import (
     HonoEvidenceExtractionRequest,
@@ -90,18 +90,6 @@ def _to_hono_status(status: DimensionStatus) -> HonoEvidenceStatus:
     if status == DimensionStatus.PARTIAL:
         return "AMBIGUOUS"
     return "NOT_MENTIONED"
-
-
-def _map_experience_to_question_level(experience_level: str) -> str:
-    """Map session experience_level to Hono.js QuestionLevel enum."""
-    lowered = experience_level.strip().lower()
-    if lowered in {"none", "beginner", "entry"}:
-        return "entry"
-    if lowered == "junior":
-        return "junior"
-    if lowered == "intermediate":
-        return "intermediate"
-    return "senior"
 
 
 class _BoundedIdempotencyCache:
@@ -458,52 +446,20 @@ class HonoIntegrationService:
             prompt_version=self._settings.report_prompt_version,
         )
 
-        try:
-            raw_text = await self._llm_client.generate_json(
-                prompt=prompt,
-                system_prompt=_REPORT_SYSTEM_PROMPT,
-            )
-            narrative = parse_json_model(raw_text, _RawSessionReportNarrative)
-        except LLMError as exc:
-            logger.warning(
-                "Session report LLM error (%s), using deterministic summary request_id=%s",
-                type(exc).__name__,
-                request.request_id,
-            )
-
-        if narrative is None:
-            summary_text = (
-                f"Sesi latihan untuk posisi {request.target_role} mencakup {len(request.turns)} pertanyaan "
-                f"({sufficient_count} dengan bukti cukup, {insufficient_count} masih kurang bukti). "
-                "Hasil ini merupakan simulasi latihan AI, bukan penilaian HR resmi."
-            )
-            strengths = (
-                [f"Menyelesaikan {sufficient_count} pertanyaan dengan bukti pengalaman yang cukup."]
-                if sufficient_count > 0
-                else []
-            )
-            weaknesses = (
-                [f"Sebanyak {insufficient_count} jawaban masih berstatus bukti belum cukup."]
-                if insufficient_count > 0
-                else []
-            )
-            suggestions = [
-                "Lengkapi setiap cerita pengalaman dengan konteks masalah, peran pribadi, tindakan konkret, dan hasil akhir yang jelas."
-            ]
-        else:
-            summary_text = narrative.summary_text
-            strengths = narrative.strengths
-            weaknesses = narrative.weaknesses
-            suggestions = narrative.improvement_suggestions
+        raw_text = await self._llm_client.generate_json(
+            prompt=prompt,
+            system_prompt=_REPORT_SYSTEM_PROMPT,
+        )
+        narrative = parse_json_model(raw_text, _RawSessionReportNarrative)
 
         return HonoSessionReportResponse(
             request_id=request.request_id,
             overall_score=overall_score,
             dimension_scores={},
-            strengths=strengths,
-            weaknesses=weaknesses,
-            improvement_suggestions=suggestions,
-            summary_text=summary_text,
+            strengths=narrative.strengths,
+            weaknesses=narrative.weaknesses,
+            improvement_suggestions=narrative.improvement_suggestions,
+            summary_text=narrative.summary_text,
             star_analysis={
                 "total_turns": len(request.turns),
                 "sufficient_turns": sufficient_count,

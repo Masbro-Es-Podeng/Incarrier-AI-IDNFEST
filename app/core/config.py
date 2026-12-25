@@ -33,7 +33,6 @@ class Settings(BaseSettings):
     coaching_prompt_version: str = Field(default="coaching_assistant_v1")
     learning_path_prompt_version: str = Field(default="learning_path_test_v1")
     rubric_version: str = Field(default="rubric_star_v1")
-    question_bank_version: str = Field(default="question_bank_v1")
     max_transcript_chars: int = Field(default=12000, gt=0)
     internal_api_key: SecretStr = Field(default=SecretStr(""))
 

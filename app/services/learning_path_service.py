@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import Settings
 from app.core.logging import setup_logging
-from app.llm.base import LLMClient, LLMError
+from app.llm.base import LLMClient, LLMMalformedOutputError, LLMProviderError
 from app.schemas.coaching import (
     CoachingSource,
     FeatureMetadata,
@@ -27,8 +27,6 @@ from app.schemas.learning_path import (
     LearningPathGradeResponse,
     LearningPathModule,
     LearningPathTestItem,
-    TestOption,
-    TestType,
 )
 from app.schemas.rubric import RubricDimensionName, STARRubric
 from app.schemas.scoring import OverallEvaluationStatus
@@ -38,7 +36,7 @@ from app.services.coaching_service import (
     is_english,
     normalize_dimension_key,
 )
-from app.services.content_loader import load_question_bank, load_rubric
+from app.services.content_loader import load_rubric
 from app.services.extractor import STARExtractorService
 from app.services.json_parser import parse_json_model
 from app.services.prompt_builder import build_learning_path_prompt
@@ -85,6 +83,96 @@ _DIM_TITLES_EN = {
 }
 
 
+_VALID_DIFFICULTIES = {"entry", "junior", "intermediate", "senior"}
+_DIFFICULTY_ALIASES = {
+    "none": "entry",
+    "easy": "entry",
+    "beginner": "junior",
+    "basic": "entry",
+    "medium": "intermediate",
+    "moderate": "intermediate",
+    "hard": "senior",
+    "advanced": "senior",
+}
+_VALID_PRIORITIES = {"high", "medium", "low"}
+
+
+def _normalize_raw_lp_payload(
+    raw_text: str, default_difficulty: str
+) -> "_RawLearningPathOutput":
+    """Parse LLM JSON and normalize minor casing/alias quirks without fabricating content."""
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].strip()
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise LLMMalformedOutputError("LLM output is not valid JSON.") from exc
+    if not isinstance(data, dict):
+        raise LLMMalformedOutputError("LLM output JSON root must be an object.")
+
+    if isinstance(data.get("summary"), str):
+        data["summary"] = data["summary"].strip()[:800]
+
+    modules = data.get("modules")
+    if isinstance(modules, list):
+        for mod in modules:
+            if not isinstance(mod, dict):
+                continue
+            if isinstance(mod.get("target_dimension"), str):
+                mod["target_dimension"] = normalize_dimension_key(mod["target_dimension"])
+            prio = str(mod.get("priority", "")).strip().lower()
+            mod["priority"] = prio if prio in _VALID_PRIORITIES else "medium"
+            est = mod.get("estimated_minutes")
+            if isinstance(est, (int, float)):
+                mod["estimated_minutes"] = max(5, min(180, int(round(est))))
+            items = mod.get("test_items")
+            if isinstance(items, list):
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    if isinstance(item.get("target_dimension"), str):
+                        item["target_dimension"] = normalize_dimension_key(
+                            item["target_dimension"]
+                        )
+                    diff = str(item.get("difficulty", "")).strip().lower()
+                    if diff in _VALID_DIFFICULTIES:
+                        item["difficulty"] = diff
+                    elif diff in _DIFFICULTY_ALIASES:
+                        item["difficulty"] = _DIFFICULTY_ALIASES[diff]
+                    else:
+                        item["difficulty"] = (
+                            default_difficulty
+                            if default_difficulty in _VALID_DIFFICULTIES
+                            else "entry"
+                        )
+                    opts = item.get("options")
+                    if isinstance(opts, list):
+                        for opt in opts:
+                            if isinstance(opt, dict) and isinstance(opt.get("option_id"), str):
+                                opt["option_id"] = opt["option_id"].strip().upper()
+                    if isinstance(item.get("correct_option_id"), str):
+                        item["correct_option_id"] = item["correct_option_id"].strip().upper()
+                    if item.get("test_type") == "star_scenario":
+                        item["options"] = []
+                        item["correct_option_id"] = None
+                    pts = item.get("points")
+                    if isinstance(pts, (int, float)):
+                        item["points"] = max(1, min(100, int(round(pts))))
+
+    try:
+        return _RawLearningPathOutput.model_validate(data)
+    except Exception as exc:
+        err_summary = getattr(exc, "errors", lambda: [])()
+        locs = [f"{'.'.join(str(p) for p in e.get('loc', []))}:{e.get('type')}" for e in err_summary[:5]]
+        logger.warning("Learning path schema validation failed fields=%s", locs)
+        raise LLMMalformedOutputError(
+            "LLM output JSON does not match expected _RawLearningPathOutput schema."
+        ) from exc
+
+
 class InvalidAnswerKeyTokenError(ValueError):
     """Raised when an answer_key_token is invalid, tampered, or missing required keys."""
 
@@ -94,9 +182,18 @@ class _RawLearningPathOutput(BaseModel):
     modules: list[LearningPathModule] = Field(..., min_length=1)
 
 
+_PRODUCTION_ENVS = {"production", "prod", "staging"}
+
+
 def _signing_secret(settings: Settings) -> bytes:
-    """Return HMAC secret derived from INTERNAL_API_KEY (or dev fallback when unset)."""
-    key = settings.internal_api_key.get_secret_value().strip() or _DEV_SIGNING_SECRET
+    """Return HMAC secret derived from INTERNAL_API_KEY (fail-closed in production)."""
+    key = settings.internal_api_key.get_secret_value().strip()
+    if not key:
+        if settings.app_env.strip().lower() in _PRODUCTION_ENVS:
+            raise LLMProviderError(
+                "INTERNAL_API_KEY is required in production for answer key signing."
+            )
+        key = _DEV_SIGNING_SECRET
     return key.encode("utf-8")
 
 
@@ -219,174 +316,6 @@ def _resolve_focus_dimensions(request: LearningPathGenerateRequest) -> list[str]
     return ordered[: request.max_modules]
 
 
-def _build_deterministic_test_item(
-    *,
-    item_id: str,
-    test_type: TestType,
-    dimension: str,
-    difficulty: str,
-    target_role: str,
-    rubric: STARRubric,
-    sample_question: str,
-    language: str = "id",
-) -> LearningPathTestItem:
-    """Construct a valid, rubric-grounded test item without an LLM."""
-    en = is_english(language)
-    spec = rubric.get_dimension(RubricDimensionName(dimension))
-    level_map = {lvl.score: lvl for lvl in spec.levels}
-    lvl_0 = level_map[0]
-    lvl_2 = level_map[2]
-    lvl_4 = level_map[4]
-
-    if test_type == "multiple_choice":
-        if en:
-            return LearningPathTestItem(
-                item_id=item_id,
-                test_type="multiple_choice",
-                target_dimension=dimension,
-                difficulty=difficulty,  # type: ignore[arg-type]
-                prompt=(
-                    f"For the {target_role} role, which response best demonstrates "
-                    f"the {dimension.title()} dimension?"
-                ),
-                context_excerpt=None,
-                options=[
-                    TestOption(option_id="A", text="A general statement without a real example."),
-                    TestOption(option_id="B", text="A brief mention of team activity with no personal detail."),
-                    TestOption(option_id="C", text=f"A specific, concrete example clearly showing {dimension}."),
-                ],
-                correct_option_id="C",
-                explanation=f"Option C best fulfills the level-4 criteria for {dimension} under {rubric.rubric_version}.",
-                expected_elements=[],
-                points=10,
-            )
-        return LearningPathTestItem(
-            item_id=item_id,
-            test_type="multiple_choice",
-            target_dimension=dimension,
-            difficulty=difficulty,  # type: ignore[arg-type]
-            prompt=(
-                f"Untuk posisi {target_role}, manakah contoh jawaban yang paling kuat "
-                f"pada dimensi {dimension.title()}?"
-            ),
-            context_excerpt=None,
-            options=[
-                TestOption(option_id="A", text=lvl_0.annotated_example),
-                TestOption(option_id="B", text=lvl_2.annotated_example),
-                TestOption(option_id="C", text=lvl_4.annotated_example),
-            ],
-            correct_option_id="C",
-            explanation=(
-                f"Opsi C memenuhi kriteria skor 4 pada rubrik {rubric.rubric_version}: {lvl_4.description}"
-            ),
-            expected_elements=[],
-            points=10,
-        )
-
-    if test_type == "error_spotting":
-        if en:
-            return LearningPathTestItem(
-                item_id=item_id,
-                test_type="error_spotting",
-                target_dimension=dimension,
-                difficulty=difficulty,  # type: ignore[arg-type]
-                prompt=f"Read the excerpt below. What is its main weakness regarding {dimension.title()}?",
-                context_excerpt="We worked on the project together and finished it eventually.",
-                options=[
-                    TestOption(
-                        option_id="A",
-                        text="Too vague and lacks personal ownership or specific details.",
-                    ),
-                    TestOption(
-                        option_id="B",
-                        text="Already meets the highest level-4 rubric standard.",
-                    ),
-                    TestOption(
-                        option_id="C",
-                        text="Does not need to mention any real experience.",
-                    ),
-                ],
-                correct_option_id="A",
-                explanation="The excerpt uses 'we' without concrete personal details or measurable impact.",
-                expected_elements=[],
-                points=10,
-            )
-        return LearningPathTestItem(
-            item_id=item_id,
-            test_type="error_spotting",
-            target_dimension=dimension,
-            difficulty=difficulty,  # type: ignore[arg-type]
-            prompt=(
-                f"Perhatikan cuplikan jawaban berikut. Apa kelemahan utamanya pada dimensi {dimension.title()}?"
-            ),
-            context_excerpt=lvl_2.annotated_example,
-            options=[
-                TestOption(
-                    option_id="A",
-                    text=f"Jawaban terlalu umum atau belum menegaskan detail spesifik ({lvl_2.label}).",
-                ),
-                TestOption(
-                    option_id="B",
-                    text="Jawaban sudah mencapai standar skor 4 yang lengkap dan terukur.",
-                ),
-                TestOption(
-                    option_id="C",
-                    text="Jawaban tidak perlu menyebutkan pengalaman nyata sama sekali.",
-                ),
-            ],
-            correct_option_id="A",
-            explanation=(
-                f"Cuplikan tersebut berada di level 2 ({lvl_2.label}): {lvl_2.description}"
-            ),
-            expected_elements=[],
-            points=10,
-        )
-
-    if en:
-        return LearningPathTestItem(
-            item_id=item_id,
-            test_type="star_scenario",
-            target_dimension=dimension,
-            difficulty=difficulty,  # type: ignore[arg-type]
-            prompt=(
-                f"Describe a real experience relevant to {target_role} where your "
-                f"{dimension} made a clear difference."
-            ),
-            context_excerpt=None,
-            options=[],
-            correct_option_id=None,
-            explanation=f"Scored on STAR evidence completeness and strength in {dimension}.",
-            expected_elements=[
-                "situation: real context or challenge",
-                "task: your personal responsibility",
-                "action: concrete steps you took yourself",
-                "result: actual outcome or lesson learned",
-            ],
-            points=20,
-        )
-
-    return LearningPathTestItem(
-        item_id=item_id,
-        test_type="star_scenario",
-        target_dimension=dimension,
-        difficulty=difficulty,  # type: ignore[arg-type]
-        prompt=sample_question,
-        context_excerpt=None,
-        options=[],
-        correct_option_id=None,
-        explanation=(
-            f"Jawaban dinilai berdasarkan kelengkapan bukti STAR dan kekuatan dimensi {dimension}."
-        ),
-        expected_elements=[
-            "situation: konteks atau masalah nyata",
-            "task: peran pribadi Anda",
-            "action: langkah konkret yang Anda lakukan sendiri",
-            "result: dampak nyata atau pembelajaran",
-        ],
-        points=20,
-    )
-
-
 class LearningPathService:
     """Generates personalized Learning Paths and grades test submissions on real data."""
 
@@ -403,77 +332,14 @@ class LearningPathService:
             extractor_version=self._settings.extractor_version,
         )
 
-    def _build_fallback_modules(
-        self,
-        request: LearningPathGenerateRequest,
-        focus_dims: list[str],
-        rubric: STARRubric,
-    ) -> list[LearningPathModule]:
-        """Build deterministic Learning Path modules grounded in rubric and question bank."""
-        en = is_english(request.language)
-        titles = _DIM_TITLES_EN if en else _DIM_TITLES_ID
-        bank = load_question_bank(self._settings.question_bank_version)
-        modules: list[LearningPathModule] = []
-        test_types = list(dict.fromkeys(request.include_test_types))
-
-        for idx, dim in enumerate(focus_dims):
-            priority = "high" if idx == 0 else "medium" if idx == 1 else "low"
-            bank_q = bank.questions[idx % len(bank.questions)].question
-            items: list[LearningPathTestItem] = []
-            for q_idx in range(request.questions_per_module):
-                chosen_type = test_types[q_idx % len(test_types)]
-                items.append(
-                    _build_deterministic_test_item(
-                        item_id=f"mod-{idx + 1}-q{q_idx + 1}",
-                        test_type=chosen_type,
-                        dimension=dim,
-                        difficulty=request.experience_level,
-                        target_role=request.target_role,
-                        rubric=rubric,
-                        sample_question=bank_q,
-                        language=request.language,
-                    )
-                )
-
-            spec = rubric.get_dimension(RubricDimensionName(dim))
-            modules.append(
-                LearningPathModule(
-                    module_id=f"mod-{idx + 1}",
-                    order=idx + 1,
-                    title=titles.get(
-                        dim,
-                        f"Strengthening {dim.title()}" if en else f"Penguatan Dimensi {dim.title()}",
-                    ),
-                    target_dimension=dim,
-                    priority=priority,  # type: ignore[arg-type]
-                    objective=(
-                        f"Improve clarity and verified evidence in {dim}."
-                        if en
-                        else spec.what_is_assessed
-                    ),
-                    estimated_minutes=15 + (request.questions_per_module * 5),
-                    pass_threshold_score=70.0,
-                    practice_tips=(
-                        [
-                            f"Support {dim} with a real example from coursework, projects, organizations, or internships.",
-                            "Use 'I' to separate your personal contribution from team work.",
-                        ]
-                        if en
-                        else [
-                            f"Pastikan unsur {dim} didukung contoh pengalaman nyata (kuliah, proyek, organisasi, atau magang).",
-                            "Gunakan kata ganti 'saya' untuk menegaskan kontribusi pribadi Anda.",
-                        ]
-                    ),
-                    test_items=items,
-                )
-            )
-        return modules
-
     async def generate(
         self, request: LearningPathGenerateRequest
     ) -> LearningPathGenerateResponse:
-        """Generate a tailored Learning Path with testable modules and signed answer keys."""
-        en = is_english(request.language)
+        """Generate a tailored Learning Path with testable modules and signed answer keys.
+
+        Strictly LLM-driven (ADR-015): raises LLMError/LLMMalformedOutputError on failure
+        without falling back to static question bank or hardcoded modules.
+        """
         rubric = load_rubric(self._settings.rubric_version)
         focus_dims = _resolve_focus_dimensions(request)
         context_payload = {
@@ -497,63 +363,46 @@ class LearningPathService:
             prompt_version=self._settings.learning_path_prompt_version,
         )
 
-        source: CoachingSource = "deterministic_fallback"
-        summary: str | None = None
-        modules: list[LearningPathModule] = []
         allowed_types = set(request.include_test_types)
 
-        try:
-            raw = await self._llm_client.generate_json(
-                prompt=prompt, system_prompt=_LP_SYSTEM_PROMPT
-            )
-            parsed = parse_json_model(raw, _RawLearningPathOutput)
-            valid_modules: list[LearningPathModule] = []
-            for mod_idx, mod in enumerate(parsed.modules[: request.max_modules]):
-                filtered_items: list[LearningPathTestItem] = []
-                for item in mod.test_items:
-                    if item.test_type not in allowed_types:
-                        continue
-                    if (
-                        item.test_type in {"multiple_choice", "error_spotting"}
-                        and not item.correct_option_id
-                    ):
-                        continue
-                    filtered_items.append(item)
-                    if len(filtered_items) >= request.questions_per_module:
-                        break
-                if not filtered_items:
+        raw = await self._llm_client.generate_json(
+            prompt=prompt, system_prompt=_LP_SYSTEM_PROMPT
+        )
+        parsed = _normalize_raw_lp_payload(raw, default_difficulty=request.experience_level)
+        valid_modules: list[LearningPathModule] = []
+        for mod_idx, mod in enumerate(parsed.modules[: request.max_modules]):
+            filtered_items: list[LearningPathTestItem] = []
+            for item in mod.test_items:
+                if item.test_type not in allowed_types:
                     continue
-                valid_modules.append(
-                    mod.model_copy(
-                        update={
-                            "module_id": f"mod-{mod_idx + 1}",
-                            "order": mod_idx + 1,
-                            "test_items": filtered_items,
-                        }
-                    )
+                if (
+                    item.test_type in {"multiple_choice", "error_spotting"}
+                    and not item.correct_option_id
+                ):
+                    continue
+                filtered_items.append(item)
+                if len(filtered_items) >= request.questions_per_module:
+                    break
+            if not filtered_items:
+                continue
+            valid_modules.append(
+                mod.model_copy(
+                    update={
+                        "module_id": f"mod-{mod_idx + 1}",
+                        "order": mod_idx + 1,
+                        "test_items": filtered_items,
+                    }
                 )
-            if valid_modules:
-                modules = valid_modules
-                summary = parsed.summary
-                source = "llm_validated"
-        except LLMError as exc:
-            logger.warning(
-                "Learning path LLM error (%s), using deterministic fallback request_id=%s",
-                type(exc).__name__,
-                request.request_id,
             )
 
-        if not modules:
-            modules = self._build_fallback_modules(request, focus_dims, rubric)
-            summary = (
-                f"Targeted Learning Path for {request.target_role} focusing on: {', '.join(focus_dims)}."
-                if en
-                else (
-                    f"Learning Path terarah untuk posisi {request.target_role} yang berfokus "
-                    f"pada dimensi: {', '.join(focus_dims)}."
-                )
+        if not valid_modules:
+            raise LLMMalformedOutputError(
+                "LLM did not return any valid learning path modules matching the requested test types."
             )
-            source = "deterministic_fallback"
+
+        modules = valid_modules
+        summary = parsed.summary
+        source: CoachingSource = "llm_validated"
 
         path_id = f"lp-{uuid4().hex[:10]}"
         answer_key_token = sign_answer_key_token(

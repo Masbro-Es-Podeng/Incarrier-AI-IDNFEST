@@ -1,4 +1,4 @@
-"""Unit tests for versioned STAR rubric and curated question bank."""
+"""Unit tests for versioned STAR rubric loader and ADR-015 static question-bank removal."""
 
 import json
 from pathlib import Path
@@ -6,15 +6,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.question_bank import ProbeDimension, QuestionBank, QuestionType
+from app.core.config import Settings
+from app.llm.base import LLMProviderError
+from app.llm.provider_client import create_llm_client
+from app.api.deps import is_valid_internal_api_key
 from app.schemas.rubric import RubricDimensionName, STARRubric
-from app.services.content_loader import (
-    find_question,
-    load_question_bank,
-    load_rubric,
-)
-
-DATASET_DIR = Path(__file__).resolve().parents[1] / "dataset"
+from app.services.content_loader import load_rubric
 
 
 def test_rubric_v1_loads_and_matches_prd_weights() -> None:
@@ -38,21 +35,10 @@ def test_rubric_v1_loads_and_matches_prd_weights() -> None:
         assert [level.score for level in spec.levels] == [0, 1, 2, 3, 4]
 
 
-def test_question_bank_v1_covers_prd_types_and_sample_dataset() -> None:
-    """Question bank v1 covers all PRD question types and all sample dataset question_ids."""
-    bank = load_question_bank("question_bank_v1")
-    assert len(bank.questions) >= 12
-
-    present_types = {item.question_type for item in bank.questions}
-    assert present_types == set(QuestionType)
-
-    samples = json.loads(
-        (DATASET_DIR / "sample_answers.json").read_text(encoding="utf-8")
-    )["samples"]
-    for sample in samples:
-        matched = find_question(sample["question_id"], bank_version="question_bank_v1")
-        assert matched is not None, f"Missing question_id {sample['question_id']}"
-        assert set(matched.probes.keys()) == set(ProbeDimension)
+def test_static_question_bank_file_is_removed_from_runtime_data() -> None:
+    """ADR-015: data/question_bank_v1.json must not exist in runtime data directory."""
+    bank_path = Path(__file__).resolve().parents[1] / "data" / "question_bank_v1.json"
+    assert not bank_path.exists()
 
 
 def test_rubric_rejects_weights_not_summing_to_one() -> None:
@@ -68,23 +54,20 @@ def test_rubric_rejects_weights_not_summing_to_one() -> None:
         STARRubric.model_validate(raw)
 
 
-def test_question_bank_rejects_duplicate_question_ids() -> None:
-    """QuestionBank must reject duplicate question_id values."""
-    raw = json.loads(
-        (
-            Path(__file__).resolve().parents[1] / "data" / "question_bank_v1.json"
-        ).read_text(encoding="utf-8")
-    )
-    raw["questions"].append(raw["questions"][0])
-
-    with pytest.raises(ValidationError):
-        QuestionBank.model_validate(raw)
-
-
 def test_content_loader_rejects_unsafe_version_and_missing_files() -> None:
     """Loader guards against path traversal and missing artifact versions."""
     with pytest.raises(ValueError):
         load_rubric("../etc/passwd")
 
     with pytest.raises(FileNotFoundError):
-        load_question_bank("question_bank_v999")
+        load_rubric("rubric_star_v999")
+
+
+def test_production_fail_closed_guards_for_mock_llm_and_internal_api_key() -> None:
+    """T-02 / ADR-015: production must reject mock LLM provider and empty INTERNAL_API_KEY."""
+    prod_settings = Settings(app_env="production", llm_provider="mock")
+    with pytest.raises(LLMProviderError):
+        create_llm_client(prod_settings)
+
+    assert is_valid_internal_api_key("", prod_settings) is False
+    assert is_valid_internal_api_key("anything", prod_settings) is False

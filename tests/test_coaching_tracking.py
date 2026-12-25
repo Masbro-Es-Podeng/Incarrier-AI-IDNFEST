@@ -44,6 +44,7 @@ def test_review_single_full_star_transcript(ai_app) -> None:
             "session_id": "sess-1",
             "target_role": "Backend Developer",
             "question_id": "q-conflict-01",
+            "question": "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
             "transcript": _FULL_STAR_TRANSCRIPT,
         },
     )
@@ -92,6 +93,7 @@ def test_review_multi_turn_and_insufficient_evidence(ai_app) -> None:
         "/internal/ai/v1/coaching/review",
         json={
             "question_id": "q-conflict-01",
+            "question": "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
             "transcript": "Saya suka kerja tim.",
         },
     )
@@ -118,6 +120,7 @@ def test_review_falls_back_on_coaching_llm_timeout(ai_app) -> None:
         json={
             "request_id": "rev-fb",
             "question_id": "q-conflict-01",
+            "question": "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
             "transcript": _FULL_STAR_TRANSCRIPT,
         },
     )
@@ -228,6 +231,7 @@ def test_instructor_detects_team_only_missing_and_fillers(ai_app) -> None:
         json={
             "request_id": "inst-1",
             "question_id": "q-problem-01",
+            "question": "Ceritakan masalah teknis yang pernah Anda selesaikan bersama tim.",
             "transcript": transcript,
             "user_question": "Kenapa skor Action saya rendah?",
         },
@@ -414,7 +418,11 @@ def test_coaching_guard_rejects_forbidden_claim_fake_score_and_fake_quote(ai_app
     client = TestClient(ai_app)
     r1 = client.post(
         "/internal/ai/v1/coaching/review",
-        json={"question_id": "q-conflict-01", "transcript": _FULL_STAR_TRANSCRIPT},
+        json={
+            "question_id": "q-conflict-01",
+            "question": "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
+            "transcript": _FULL_STAR_TRANSCRIPT,
+        },
     )
     assert r1.status_code == 200
     assert r1.json()["source"] == "deterministic_fallback"
@@ -438,7 +446,11 @@ def test_coaching_guard_rejects_forbidden_claim_fake_score_and_fake_quote(ai_app
     ai_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(responder=fake_score)
     r2 = client.post(
         "/internal/ai/v1/coaching/summary",
-        json={"question_id": "q-conflict-01", "transcript": "Saya suka kerja tim."},
+        json={
+            "question_id": "q-conflict-01",
+            "question": "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
+            "transcript": "Saya suka kerja tim.",
+        },
     )
     assert r2.status_code == 200
     assert r2.json()["source"] == "deterministic_fallback"
@@ -461,7 +473,11 @@ def test_coaching_guard_rejects_forbidden_claim_fake_score_and_fake_quote(ai_app
     ai_app.dependency_overrides[get_llm_client] = lambda: MockLLMClient(responder=fake_quote)
     r3 = client.post(
         "/internal/ai/v1/coaching/instructor",
-        json={"question_id": "q-conflict-01", "transcript": _FULL_STAR_TRANSCRIPT},
+        json={
+            "question_id": "q-conflict-01",
+            "question": "Ceritakan pengalaman Anda saat menghadapi konflik di dalam tim dan bagaimana Anda menyelesaikannya.",
+            "transcript": _FULL_STAR_TRANSCRIPT,
+        },
     )
     assert r3.status_code == 200
     assert r3.json()["source"] == "deterministic_fallback"
@@ -489,6 +505,7 @@ def test_bilingual_english_fallbacks_and_tracking(ai_app) -> None:
         json={
             "language": "en",
             "question_id": "q-conflict-01",
+            "question": "Tell me about a time you resolved a conflict within your team.",
             "transcript": "I like teamwork.",
         },
     )
@@ -500,6 +517,7 @@ def test_bilingual_english_fallbacks_and_tracking(ai_app) -> None:
         json={
             "language": "en",
             "question_id": "q-conflict-01",
+            "question": "Tell me about a time you resolved a conflict within your team.",
             "transcript": "I like teamwork.",
         },
     )

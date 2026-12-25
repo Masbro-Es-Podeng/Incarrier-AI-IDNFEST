@@ -24,7 +24,7 @@ from app.services.coaching_service import (
     detect_filler_words,
     detect_mistakes,
 )
-from app.services.content_loader import find_question, load_rubric
+from app.services.content_loader import load_rubric
 from app.services.extractor import STARExtractorService
 from app.services.interview_evaluator import QuestionResolutionError
 from app.services.scorer import score_star_evidence
@@ -67,16 +67,10 @@ class RealtimeAssessorService:
         self, request: RealtimeAssessmentRequest
     ) -> RealtimeAssessmentResponse:
         """Run realtime STAR extraction, objective delivery measurement, and session rollup."""
-        question_item = find_question(
-            question_id=request.question_id,
-            bank_version=self._settings.question_bank_version,
-        )
-        question_text = request.question or (
-            question_item.question if question_item is not None else None
-        )
+        question_text = request.question.strip() if request.question else None
         if not question_text:
             raise QuestionResolutionError(
-                f"Question text missing and question_id '{request.question_id}' was not found."
+                "Question text is required; static question_bank lookup has been removed."
             )
 
         extraction = await self._extractor.extract(
@@ -88,18 +82,13 @@ class RealtimeAssessorService:
                 transcript=request.transcript,
             )
         )
-        rubric_version = (
-            question_item.rubric_version
-            if question_item is not None
-            else self._settings.rubric_version
-        )
-        rubric = load_rubric(rubric_version)
+        rubric = load_rubric(self._settings.rubric_version)
         scoring = score_star_evidence(
             extraction=extraction,
             question_text=question_text,
             transcript=request.transcript,
             rubric=rubric,
-            question_item=question_item,
+            question_item=None,
         )
         verified_count, unverified_count = count_quote_verification(extraction)
         live_mistakes = detect_mistakes(
