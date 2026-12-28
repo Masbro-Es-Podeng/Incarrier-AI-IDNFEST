@@ -28,7 +28,7 @@ from app.schemas.learning_path import (
     LearningPathModule,
     LearningPathTestItem,
 )
-from app.schemas.rubric import RubricDimensionName, STARRubric
+from app.schemas.rubric import RubricDimensionName
 from app.schemas.scoring import OverallEvaluationStatus
 from app.services.coaching_service import (
     count_quote_verification,
@@ -38,7 +38,6 @@ from app.services.coaching_service import (
 )
 from app.services.content_loader import load_rubric
 from app.services.extractor import STARExtractorService
-from app.services.json_parser import parse_json_model
 from app.services.prompt_builder import build_learning_path_prompt
 from app.services.scorer import score_star_evidence
 

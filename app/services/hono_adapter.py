@@ -17,7 +17,6 @@ from app.schemas.hono_contract import (
     HonoEvidenceItem,
     HonoEvidenceStatus,
     HonoExtractionStatus,
-    HonoInputDimension,
     HonoNextQuestionItem,
     HonoNextQuestionRequest,
     HonoNextQuestionResponse,

@@ -2,7 +2,7 @@
 
 import hmac
 
-from fastapi import Depends, Request, Security
+from fastapi import Depends, Security
 from fastapi.responses import JSONResponse
 from fastapi.security import (
     APIKeyHeader,
