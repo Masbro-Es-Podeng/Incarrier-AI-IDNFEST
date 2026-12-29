@@ -2,8 +2,6 @@
 
 Internal Python **FastAPI** AI service untuk mengekstrak bukti wawancara berbasis kerangka **STAR** (`Situation`, `Task`, `Action`, `Result`) dari transkrip jawaban kandidat, memverifikasi kutipan terhadap transkrip asli, menghitung skor rubrik `0–4` secara deterministik, memilih *curated probe*, dan menghasilkan umpan balik Rina yang tervalidasi.
 
-> **Batas tanggung jawab:** Service ini menangani ekstraksi bukti, scoring deterministik rubrik `0–4`, pemilihan probe terkurasi, dan penulisan feedback. Penyimpanan database, autentikasi user, dan orkestrasi sesi tetap menjadi tanggung jawab backend utama (Hono.js).
-
 ---
 
 ## 1. Struktur Proyek
