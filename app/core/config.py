@@ -36,6 +36,21 @@ class Settings(BaseSettings):
     max_transcript_chars: int = Field(default=12000, gt=0)
     internal_api_key: SecretStr = Field(default=SecretStr(""))
 
+    # Text-to-Speech (free Neural TTS via edge-tts or mock)
+    tts_provider: str = Field(default="edge")
+    tts_voice_id: str = Field(default="id-ID-GadisNeural")
+    tts_voice_en: str = Field(default="en-US-JennyNeural")
+    tts_max_chars: int = Field(default=1500, gt=0)
+    tts_timeout_seconds: float = Field(default=20.0, gt=0)
+
+    # Speech-to-Text (free Gemini multimodal, Groq Whisper, openai_compatible, or mock)
+    stt_provider: str = Field(default="gemini")
+    stt_model: str = Field(default="gemini-2.5-flash")
+    stt_api_key: SecretStr = Field(default=SecretStr(""))
+    stt_base_url: str = Field(default="")
+    stt_max_audio_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    stt_timeout_seconds: float = Field(default=30.0, gt=0)
+
 
 @lru_cache
 def get_settings() -> Settings:

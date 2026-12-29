@@ -11,6 +11,7 @@ from app.api.routes.ai_features import router as ai_features_router
 from app.api.routes.evidence import router as evidence_router
 from app.api.routes.hono_v1 import router as hono_v1_router
 from app.api.routes.interview import router as interview_router
+from app.api.routes.speech import router as speech_router
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 from app.llm.provider_client import close_shared_http_clients
@@ -96,6 +97,7 @@ def create_app() -> FastAPI:
     application.include_router(interview_router)
     application.include_router(ai_features_router)
     application.include_router(hono_v1_router)
+    application.include_router(speech_router)
 
     return application
 
