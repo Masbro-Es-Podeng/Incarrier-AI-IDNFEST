@@ -45,7 +45,7 @@ class Settings(BaseSettings):
 
     # Speech-to-Text (free Gemini multimodal, Groq Whisper, openai_compatible, or mock)
     stt_provider: str = Field(default="gemini")
-    stt_model: str = Field(default="gemini-2.5-flash")
+    stt_model: str = Field(default="gemini-3.1-flash-lite")
     stt_api_key: SecretStr = Field(default=SecretStr(""))
     stt_base_url: str = Field(default="")
     stt_max_audio_bytes: int = Field(default=10 * 1024 * 1024, gt=0)

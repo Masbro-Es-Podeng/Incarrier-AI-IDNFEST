@@ -135,7 +135,7 @@ async def _transcribe_with_gemini(
         settings.stt_base_url.strip().rstrip("/")
         or "https://generativelanguage.googleapis.com/v1beta"
     )
-    model = settings.stt_model.strip() or "gemini-2.5-flash"
+    model = settings.stt_model.strip() or "gemini-3.1-flash-lite"
     gemini_mime = "audio/webm" if normalized_mime == "video/webm" else normalized_mime
 
     if norm_lang == "id":
