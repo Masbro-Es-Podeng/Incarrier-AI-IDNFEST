@@ -1,364 +1,277 @@
-# INKARIER — STAR Evidence Extractor & Interview Evaluator
+# INKARIER AI Service (`Incarrier-AI-IDNFEST`)
 
-Internal Python **FastAPI** AI service untuk mengekstrak bukti wawancara berbasis kerangka **STAR** (`Situation`, `Task`, `Action`, `Result`) dari transkrip jawaban kandidat, memverifikasi kutipan terhadap transkrip asli, menghitung skor rubrik `0–4` secara deterministik, memilih *curated probe*, dan menghasilkan umpan balik Rina yang tervalidasi.
+Layanan internal **FastAPI** berbasis Python untuk aplikasi produksi **INKARIER** ([https://inkarier.nusagarudastudio.com/](https://inkarier.nusagarudastudio.com/)). Layanan ini menangani ekstraksi bukti wawancara berbasis kerangka **STAR** (`Situation`, `Task`, `Action`, `Result`), verifikasi kutipan verbatim terhadap transkrip asli, penilaian rubrik deterministik `0–4`, umpan balik tervalidasi, pertanyaan adaptif & laporan sesi untuk backend Hono.js, fitur coaching/tracking/realtime assessment/learning path, serta layanan suara **TTS** (*Text-to-Speech*) dan **STT** (*Speech-to-Text*).
 
 ---
 
-## 1. Struktur Proyek
+## 1. Fitur Utama (Sesuai Implementasi Saat Ini)
+
+- **Ekstraksi Bukti STAR & Verifikasi Kutipan**: Mengekstrak bukti dimensi `Situation`, `Task`, `Action`, dan `Result` dari transkrip jawaban kandidat, memverifikasi kutipan substring + offset karakter terhadap transkrip asli (`quote_validator.py`), serta mengklasifikasikan status dimensi secara deterministik (`status_classifier.py`).
+- **Scoring Rubrik Deterministik (`0–4`)**: Menghitung skor terpisah dari LLM menggunakan rubrik berversi `data/rubric_star_v1.json` pada 6 dimensi berbobot (`situation`, `task`, `action`, `result`, `relevance`, `communication_clarity`).
+- **Pemilihan Probe & Umpan Balik Rina**: Memilih pertanyaan lanjutan (*probe*) deterministik untuk dimensi STAR yang belum terpenuhi (`probe_selector.py`) dan menghasilkan umpan balik persona Rina yang tervalidasi dengan *fallback* deterministik (`feedback_writer.py`).
+- **Kontrak Integrasi Backend Hono.js (`/internal/v1/*`)**: Adapter kontrak ketat (`hono_adapter.py`) untuk ekstraksi bukti, generasi satu pertanyaan wawancara adaptif (mendukung header `Idempotency-Key`), dan pembuatan laporan sesi wawancara.
+- **Coaching, Tracking, Realtime Assessment & Learning Path (`/internal/ai/v1/*`)**:
+  - **Review, Summary, & Instructor**: Review berbasis bukti terverifikasi, ringkasan (`brief`, `detailed`, `bullet_points`), serta diagnostik kesalahan terstruktur dan template STAR.
+  - **Tracking**: Analisis tren progres kronologis, level penguasaan per dimensi, kesalahan berulang, dan tingkat kesiapan.
+  - **Realtime Assessment (REST & WebSocket)**: Evaluasi langsung berbasis transkrip & telemetri (termasuk dukungan streaming via `WS /internal/ai/v1/assessment/realtime/ws`).
+  - **Learning Path & Test Grading**: Generator jalur belajar dan soal tes adaptif dengan opsi `redact_answer_keys: true` (kunci jawaban disegel dalam `answer_key_token` berbasis HMAC-SHA256) serta endpoint penilai tes.
+- **Layanan Suara TTS & STT (`/internal/ai/v1/speech/*`)**:
+  - **TTS (`POST /internal/ai/v1/speech/tts`)**: Sintesis teks ke audio MP3 (`audio/mpeg`) menggunakan `edge-tts` (Microsoft Edge Neural TTS) atau `mock`.
+  - **STT (`POST /internal/ai/v1/speech/stt`)**: Transkripsi unggahan audio (`multipart/form-data`) ke teks melalui Gemini multimodal audio, Groq Whisper, OpenAI-compatible, atau `mock`, tanpa menyimpan berkas audio.
+- **Keamanan Internal Fail-Closed**: Autentikasi via `X-Internal-API-Key` atau `Authorization: Bearer <key>`. Pada lingkungan `production`, `prod`, atau `staging`, layanan menolak permintaan bila `INTERNAL_API_KEY` kosong dan menolak `LLM_PROVIDER=mock`.
+
+---
+
+## 2. Tech Stack
+
+- **Bahasa & Runtime**: Python 3.12 (image `python:3.12-slim` pada `Dockerfile`; mendukung Python 3.11+)
+- **Web Framework & Server**: FastAPI (`>=0.115.0`), Uvicorn (`uvicorn[standard]>=0.32.0`)
+- **Validasi & Konfigurasi**: Pydantic v2 (`>=2.9.0`), `pydantic-settings` (`>=2.6.0`), `python-dotenv`
+- **HTTP Client & Speech**: `httpx` (`>=0.27.0`), `edge-tts` (`>=7.0.0`), `python-multipart` (`>=0.0.12`)
+- **Pengujian**: `pytest` (`>=8.3.0`), `pytest-asyncio` (`>=0.24.0`)
+- **Container**: Docker (`Dockerfile` dengan non-root user `appuser` dan `HEALTHCHECK` ke `/health`)
+
+---
+
+## 3. Hubungan Arsitektur (`FE ↔ BE ↔ AI`)
+
+```text
+[Frontend Web]  <── HTTPS ──>  [Backend Hono.js]  <── HTTP / WS (Internal API Key) ──>  [AI Service FastAPI]
+ (INKARIER FE)                (Incarrier-Be-IDNFEST)                                   (Incarrier-AI-IDNFEST)
+```
+
+- **Frontend (FE)**: Berinteraksi hanya dengan Backend (mengirim jawaban teks/audio, menampilkan pertanyaan, skor, umpan balik, coaching, dan learning path). Tidak pernah memegang `INTERNAL_API_KEY` atau `answer_key_token`.
+- **Backend Hono.js (BE)**: Mengelola autentikasi pengguna, sesi wawancara, database, penyimpanan `answer_key_token`, serta meneruskan permintaan ke AI Service menggunakan header `Authorization: Bearer <INTERNAL_API_KEY>` atau `X-Internal-API-Key` (dan `X-Request-ID` / `X-Request-Id` untuk pelacakan).
+- **AI Service FastAPI (AI — repo ini)**: Layanan *stateless* yang menjalankan pemrosesan LLM/deterministik/speech dan mengembalikan respons terstruktur beserta kode error konsisten (`401`, `413`, `422`, `502`, `503`).
+
+---
+
+## 4. Struktur Proyek
 
 ```text
 .
 ├── app/
-│   ├── main.py                      # Entrypoint FastAPI, /health, error handlers
+│   ├── main.py                      # Entrypoint FastAPI, lifespan HTTP pool, GET /health, error handlers
 │   ├── api/
-│   │   ├── deps.py                  # Shared auth (Bearer / X-Internal-API-Key), validation, error mapping
+│   │   ├── deps.py                  # Auth internal (X-Internal-API-Key / Bearer), validasi panjang transkrip, error mapping
 │   │   └── routes/
+│   │       ├── ai_features.py       # /internal/ai/v1/coaching/*, tracking, assessment/realtime (+ WS), learning-path/*
 │   │       ├── evidence.py          # POST /internal/ai/v1/evidence/extract
+│   │       ├── hono_v1.py           # /internal/v1/evidence-extractions, interview/next-question, interview/reports
 │   │       ├── interview.py         # POST /internal/ai/v1/interview/evaluate
-│   │       └── hono_v1.py           # /internal/v1/* kontrak strict untuk Incarier-Be-IDNFEST (Hono.js)
+│   │       └── speech.py            # POST /internal/ai/v1/speech/tts & /internal/ai/v1/speech/stt
 │   ├── core/
 │   │   ├── config.py                # Konfigurasi pydantic-settings (.env)
-│   │   └── logging.py               # Logging aman (tanpa isi transkrip/secret)
-│   ├── schemas/                     # Request, response, rubric, question bank, scoring, feedback
-│   ├── services/
-│   │   ├── content_loader.py        # Loader rubrik & bank soal berversi
-│   │   ├── prompt_builder.py        # Normalisasi whitespace & perakitan prompt
-│   │   ├── json_parser.py           # Shared JSON fence-stripping + Pydantic parser
-│   │   ├── extractor.py             # Orkestrasi ekstraksi & validasi bukti STAR
-│   │   ├── quote_validator.py       # Verifikasi substring verbatim & char offsets
-│   │   ├── status_classifier.py     # Klasifikasi deterministik dimensi STAR
-│   │   ├── scorer.py                # Scoring deterministik 0-4 (6 dimensi PRD)
-│   │   ├── probe_selector.py        # Pemilihan probe terkurasi dari bank soal
-│   │   ├── feedback_writer.py       # Feedback Rina + output validator + fallback
-│   │   ├── hono_adapter.py          # Adapter strict Zod contract untuk Hono.js (/internal/v1/*)
-│   │   └── interview_evaluator.py   # Orkestrasi end-to-end satu giliran interview
-│   └── llm/
-│       ├── base.py                  # Interface LLMClient & exception hierarchy
-│       ├── mock_client.py           # Mock client lokal tanpa biaya API
-│       └── provider_client.py       # Adapter OpenAI-compatible (Ollama/Groq/Gemini)
+│   │   └── logging.py               # Logging aman tanpa isi transkrip/secret
+│   ├── llm/
+│   │   ├── base.py                  # Interface LLMClient & hierarki exception LLM
+│   │   ├── mock_client.py           # Mock client lokal untuk pengembangan & test
+│   │   └── provider_client.py       # Adapter OpenAI-compatible (Ollama, Groq, Gemini, openai_compatible)
+│   ├── schemas/
+│   │   ├── coaching.py              # Schema Review, Summary, Instructor, dan Tracking
+│   │   ├── evidence.py              # Schema ekstraksi bukti STAR, HealthResponse, ErrorResponse
+│   │   ├── feedback.py              # Schema umpan balik Rina
+│   │   ├── hono_contract.py         # Schema ketat untuk kontrak /internal/v1/* (Hono.js)
+│   │   ├── interview.py             # Schema evaluasi jawaban interview end-to-end
+│   │   ├── learning_path.py         # Schema Realtime Assessment & Learning Path generate/grade
+│   │   ├── question_bank.py         # Schema struktur pertanyaan & probe (ProbeDimension, QuestionItem)
+│   │   ├── rubric.py                # Schema rubrik STAR berversi
+│   │   ├── scoring.py               # Schema scoring deterministik & ProbeSuggestion
+│   │   └── speech.py                # Schema TTSSynthesizeRequest & STTTranscribeResponse
+│   └── services/
+│       ├── coaching_service.py      # Layanan Review, Summary, Instructor, dan analyze_tracking
+│       ├── content_loader.py        # Loader rubrik STAR berversi dari folder data/
+│       ├── extractor.py             # Orkestrasi ekstraksi & validasi bukti STAR
+│       ├── feedback_writer.py       # Penulis umpan balik Rina + validator + fallback deterministik
+│       ├── hono_adapter.py          # Adapter kontrak /internal/v1/* untuk Hono.js
+│       ├── interview_evaluator.py   # Orkestrasi evaluasi interview end-to-end
+│       ├── json_parser.py           # Parser JSON LLM dengan pembersihan code fence
+│       ├── learning_path_service.py # Generator Learning Path & penilai tes (HMAC answer_key_token)
+│       ├── probe_selector.py        # Pemilihan probe deterministik
+│       ├── prompt_builder.py        # Loader template prompt, normalisasi whitespace, perakitan prompt
+│       ├── quote_validator.py       # Verifikasi substring verbatim & char offsets
+│       ├── realtime_assessor.py     # Layanan penilaian wawancara realtime berbasis data aktual
+│       ├── scorer.py                # Scorer deterministik 0–4 pada 6 dimensi rubrik
+│       ├── speech_service.py        # Layanan TTS (edge-tts/mock) & STT (Gemini/Groq/OpenAI-compatible/mock)
+│       └── status_classifier.py     # Klasifikasi status dimensi STAR secara deterministik
 ├── data/
-│   ├── rubric_star_v1.json          # Rubrik 0-4 berversi (6 dimensi PRD v3.0)
-│   └── question_bank_v1.json        # Bank soal terkurasi + probes S/T/A/R
-├── prompts/
-│   ├── star_extraction_v1.txt       # Prompt STAR v1
-│   ├── star_extraction_v2.txt       # Prompt STAR v2 (mendukung is_partial & batas ketat)
-│   ├── feedback_writer_v1.txt       # Prompt persona Rina untuk umpan balik grounded
-│   ├── adaptive_next_question_v1.txt # Prompt generasi 1 pertanyaan adaptif Rina
-│   └── session_report_v1.txt        # Prompt ringkasan laporan sesi wawancara
+│   └── rubric_star_v1.json          # Rubrik penilaian STAR 0–4 (6 dimensi berbobot)
 ├── dataset/
-│   ├── sample_answers.json          # 12 contoh jawaban interview beragam
-│   └── annotations.json             # Skema dan anotasi acuan manusia
+│   ├── annotations.json             # Anotasi acuan untuk sample_answers.json
+│   ├── benchmark_annotations.json   # Anotasi acuan benchmark Gate G3
+│   ├── benchmark_answers.json       # Dataset jawaban benchmark Gate G3
+│   └── sample_answers.json          # Contoh jawaban wawancara untuk evaluasi smoke
+├── docs/
+│   ├── API_CONTRACT.md              # Dokumentasi kontrak API bersama
+│   ├── ARCHITECTURE.md              # Dokumentasi arsitektur bersama
+│   ├── DECISIONS.md                 # Catatan keputusan arsitektur (ADR)
+│   └── PRD.md                       # Product Requirements Document bersama
+├── prompts/
+│   ├── adaptive_next_question_v1.txt # Prompt generasi pertanyaan wawancara adaptif
+│   ├── coaching_assistant_v1.txt    # Prompt review, ringkasan, dan instruktur
+│   ├── feedback_writer_v1.txt       # Prompt umpan balik persona Rina
+│   ├── learning_path_test_v1.txt    # Prompt generator Learning Path & soal tes
+│   ├── session_report_v1.txt        # Prompt laporan ringkasan sesi wawancara
+│   ├── star_extraction_v1.txt       # Prompt ekstraksi STAR v1
+│   └── star_extraction_v2.txt       # Prompt ekstraksi STAR v2 (default)
+├── reports/
+│   ├── blind_review_guide.md        # Panduan blind human review
+│   ├── blind_review_sheet.csv       # Lembar blind review
+│   └── gate_g3_benchmark.json       # Arsip hasil benchmark Gate G3
 ├── scripts/
-│   └── evaluate_samples.py          # Smoke evaluator (quote validity & status agreement)
-├── tests/
+│   ├── benchmark_pipeline.py        # Benchmark end-to-end ekstraksi, kesesuaian skor, & latensi (Gate G3)
+│   ├── evaluate_samples.py          # Smoke evaluator terhadap sample_answers.json & annotations.json
+│   ├── export_blind_review.py       # Ekspor lembar CSV & panduan blind human review
+│   ├── score_human_review.py        # Hitung inter-rater agreement dari hasil blind review
+│   └── smoke_ai_features.py         # Smoke test fitur coaching, tracking, realtime, & learning path
+├── tests/                           # Suite unit & integration test pytest
+├── .env.example                     # Contoh variabel environment (tanpa secret)
+├── Dockerfile                       # Definisi container produksi
+├── requirements.txt                 # Daftar dependensi Python
 └── README.md
 ```
 
 ---
 
-## 2. Instalasi & Setup Lokal
+## 5. Variabel Environment
 
-Prasyarat: **Python 3.11+** (diuji pada Python 3.13.5).
+Salin `.env.example` menjadi `.env` untuk pengembangan lokal (`.env` sudah masuk `.gitignore` dan tidak boleh di-commit). Semua variabel berikut didefinisikan di `app/core/config.py`:
 
-### Windows PowerShell
+| Variabel | Default di `config.py` | Keterangan |
+| --- | --- | --- |
+| `APP_ENV` | `development` | Lingkungan runtime (`development`, `production`, `prod`, `staging`) |
+| `APP_NAME` | `inkarier-ai` | Nama service yang dikembalikan oleh `GET /health` |
+| `LOG_LEVEL` | `INFO` | Level logging aplikasi |
+| `LLM_PROVIDER` | `mock` | Provider LLM: `mock`, `gemini`, `groq`, `ollama`, atau `openai_compatible` |
+| `LLM_MODEL` | `mock-star-extractor` | Nama model pada provider LLM aktif |
+| `LLM_API_KEY` | *(kosong)* | API key provider LLM (wajib untuk `gemini`, `groq`, `openai_compatible`) |
+| `LLM_BASE_URL` | *(kosong)* | Override base URL OpenAI-compatible (opsional) |
+| `LLM_TIMEOUT_SECONDS` | `30.0` | Timeout HTTP (detik) ke provider LLM (`45` di `.env.example`) |
+| `EXTRACTOR_VERSION` | `0.1.0` | Versi service pada metadata & OpenAPI |
+| `PROMPT_VERSION` | `star_extraction_v2` | Nama file prompt ekstraksi STAR di `prompts/` |
+| `FEEDBACK_PROMPT_VERSION` | `feedback_writer_v1` | Nama file prompt umpan balik Rina di `prompts/` |
+| `ADAPTIVE_PROMPT_VERSION` | `adaptive_next_question_v1` | Nama file prompt pertanyaan adaptif di `prompts/` |
+| `REPORT_PROMPT_VERSION` | `session_report_v1` | Nama file prompt laporan sesi di `prompts/` |
+| `COACHING_PROMPT_VERSION` | `coaching_assistant_v1` | Nama file prompt coaching di `prompts/` |
+| `LEARNING_PATH_PROMPT_VERSION` | `learning_path_test_v1` | Nama file prompt Learning Path & tes di `prompts/` |
+| `RUBRIC_VERSION` | `rubric_star_v1` | Nama file rubrik JSON berversi di `data/` |
+| `MAX_TRANSCRIPT_CHARS` | `12000` | Batas maksimum panjang karakter transkrip |
+| `INTERNAL_API_KEY` | *(kosong)* | Kunci autentikasi internal (`X-Internal-API-Key` / `Authorization: Bearer`). Wajib di `production`/`prod`/`staging` |
+| `TTS_PROVIDER` | `edge` | Provider TTS: `edge` (`edge-tts`) atau `mock` |
+| `TTS_VOICE_ID` | `id-ID-GadisNeural` | Default voice TTS bahasa Indonesia |
+| `TTS_VOICE_EN` | `en-US-JennyNeural` | Default voice TTS bahasa Inggris |
+| `TTS_MAX_CHARS` | `1500` | Batas maksimum panjang karakter teks untuk sintesis TTS |
+| `TTS_TIMEOUT_SECONDS` | `20.0` | Timeout (detik) proses sintesis TTS |
+| `STT_PROVIDER` | `gemini` | Provider STT: `gemini`, `groq`, `openai_compatible`, atau `mock` |
+| `STT_MODEL` | `gemini-3.1-flash-lite` | Model STT yang digunakan |
+| `STT_API_KEY` | *(kosong)* | API key STT; jika kosong dan `STT_PROVIDER == LLM_PROVIDER`, otomatis menggunakan `LLM_API_KEY` |
+| `STT_BASE_URL` | *(kosong)* | Override base URL STT (opsional) |
+| `STT_MAX_AUDIO_BYTES` | `10485760` | Batas ukuran maksimum file audio STT dalam byte (10 MB) |
+| `STT_TIMEOUT_SECONDS` | `30.0` | Timeout HTTP (detik) untuk permintaan STT |
+
+---
+
+## 6. Daftar Endpoint API
+
+Seluruh endpoint di bawah diambil langsung dari `app/main.py` dan `app/api/routes/`. Kecuali `GET /health`, seluruh endpoint dilindungi oleh `INTERNAL_API_KEY` (via `X-Internal-API-Key` atau `Authorization: Bearer <key>`, dan khusus WebSocket juga mendukung query `?api_key=<key>`).
+
+### Health Check (`app/main.py`)
+- `GET /health` — Mengembalikan `{"status": "ok", "service": "<APP_NAME>"}`.
+
+### Kontrak Backend Hono.js (`app/api/routes/hono_v1.py`)
+- `POST /internal/v1/evidence-extractions` — Ekstraksi bukti & scoring STAR sesuai kontrak ketat Hono.js.
+- `POST /internal/v1/interview/next-question` — Generasi satu pertanyaan wawancara adaptif (mendukung header `Idempotency-Key`).
+- `POST /internal/v1/interview/reports` — Generasi laporan ringkasan sesi wawancara.
+
+### Ekstraksi Bukti & Evaluasi Interview (`app/api/routes/evidence.py`, `app/api/routes/interview.py`)
+- `POST /internal/ai/v1/evidence/extract` — Ekstraksi dan verifikasi kutipan bukti STAR dari transkrip.
+- `POST /internal/ai/v1/interview/evaluate` — Orkestrasi evaluasi lengkap satu giliran wawancara (ekstraksi, scoring `0–4`, probe selector, dan umpan balik Rina).
+
+### Coaching, Tracking, Realtime Assessment & Learning Path (`app/api/routes/ai_features.py`)
+- `POST /internal/ai/v1/coaching/review` — Review terstruktur berbasis bukti terverifikasi.
+- `POST /internal/ai/v1/coaching/summary` — Ringkasan jawaban/sesi (`brief`, `detailed`, atau `bullet_points`).
+- `POST /internal/ai/v1/coaching/instructor` — Diagnostik kesalahan jawaban, panduan instruktur, dan template STAR jujur.
+- `POST /internal/ai/v1/tracking/analyze` — Analisis progres kronologis, level penguasaan, dan kesalahan berulang.
+- `POST /internal/ai/v1/assessment/realtime` — Penilaian wawancara realtime berbasis transkrip & telemetri.
+- `WS /internal/ai/v1/assessment/realtime/ws` — Streaming penilaian wawancara realtime melalui WebSocket.
+- `POST /internal/ai/v1/learning-path/generate` — Generator Learning Path & soal tes adaptif (mendukung `redact_answer_keys: true` + `answer_key_token`).
+- `POST /internal/ai/v1/learning-path/grade-test` — Penilai jawaban tes Learning Path (menggunakan `answer_key_token` otoritatif bila dikirim).
+
+### Layanan Speech TTS & STT (`app/api/routes/speech.py`)
+- `POST /internal/ai/v1/speech/tts` — Sintesis teks ke audio `audio/mpeg` (MP3). Input JSON: `text`, `language` (`id`, `en`, `id-ID`, `en-US`), `rate` (`0.5–2.0`), `voice` (opsional). Respons menyertakan header `Cache-Control: no-store`, `X-TTS-Provider`, dan `X-TTS-Voice`.
+- `POST /internal/ai/v1/speech/stt` — Transkripsi audio ke teks (`multipart/form-data` dengan field `file` dan `language`, default `id-ID`). Mengembalikan JSON `transcript`, `language`, `provider`, `model`, `duration_seconds`, `confidence`.
+
+### Format Error Konsisten
+
+Seluruh error terkontrol dikembalikan dalam bentuk:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed.",
+    "request_id": "req-001"
+  }
+}
+```
+
+Kode status umum: `401` (`UNAUTHORIZED`), `413` (`PAYLOAD_TOO_LARGE` pada STT), `422` (`VALIDATION_ERROR`), `502` (`LLM_MALFORMED_OUTPUT`, `LLM_PROVIDER_ERROR`, `TTS_PROVIDER_ERROR`, `STT_PROVIDER_ERROR`), `503` (`LLM_TIMEOUT`, `LLM_RATE_LIMIT`, `TTS_TIMEOUT`, `STT_NOT_CONFIGURED`, `STT_TIMEOUT`, `STT_RATE_LIMIT`).
+
+---
+
+## 7. Instalasi & Cara Menjalankan
+
+### Lokal (Windows PowerShell)
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### Linux / macOS
+### Lokal (Linux / macOS)
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-```
-
----
-
-## 3. Konfigurasi (`.env`)
-
-Salin `.env.example` menjadi `.env` (file `.env` sudah masuk `.gitignore` dan **tidak boleh** di-commit).
-
-| Variabel | Default | Keterangan |
-| --- | --- | --- |
-| `APP_ENV` | `development` | Lingkungan aplikasi |
-| `APP_NAME` | `inkarier-ai` | Nama service pada `/health` |
-| `LOG_LEVEL` | `INFO` | Level logging |
-| `LLM_PROVIDER` | `mock` | Pilihan gratis: `mock`, `ollama`, `groq`, `gemini`, atau `openai_compatible` |
-| `LLM_MODEL` | `mock-star-extractor` | Nama model pada provider |
-| `LLM_API_KEY` | *(kosong)* | Wajib untuk `groq`, `gemini`, `openai_compatible`; kosongkan untuk `mock`/`ollama` |
-| `LLM_BASE_URL` | *(opsional)* | Override base URL OpenAI-compatible |
-| `LLM_TIMEOUT_SECONDS` | `30` | Timeout pemanggilan HTTP ke provider LLM |
-| `EXTRACTOR_VERSION` | `0.1.0` | Versi service pada `metadata` |
-| `PROMPT_VERSION` | `star_extraction_v2` | Nama file prompt ekstraksi di folder `prompts/` |
-| `FEEDBACK_PROMPT_VERSION` | `feedback_writer_v1` | Nama file prompt feedback Rina di folder `prompts/` |
-| `ADAPTIVE_PROMPT_VERSION` | `adaptive_next_question_v1` | Prompt pertanyaan adaptif untuk `/internal/v1/interview/next-question` |
-| `REPORT_PROMPT_VERSION` | `session_report_v1` | Prompt laporan sesi untuk `/internal/v1/interview/reports` |
-| `COACHING_PROMPT_VERSION` | `coaching_assistant_v1` | Prompt review, ringkasan, dan instruktur pada `/internal/ai/v1/coaching/*` |
-| `LEARNING_PATH_PROMPT_VERSION` | `learning_path_test_v1` | Prompt generator Learning Path & tes pada `/internal/ai/v1/learning-path/generate` |
-| `RUBRIC_VERSION` | `rubric_star_v1` | File rubrik `0–4` di folder `data/` |
-| `QUESTION_BANK_VERSION` | `question_bank_v1` | File bank soal & probe terkurasi di folder `data/` |
-| `MAX_TRANSCRIPT_CHARS` | `12000` | Batas panjang maksimal karakter transkrip |
-| `INTERNAL_API_KEY` | *(kosong)* | Opsional; jika diisi, wajib dikirim via `Authorization: Bearer <key>` atau `X-Internal-API-Key` |
-
-### Contoh Pengaturan Provider Gratis
-
-- **Mode pengembangan/test tanpa internet (`mock`):**
-  ```env
-  LLM_PROVIDER=mock
-  LLM_MODEL=mock-star-extractor
-  ```
-- **Ollama lokal (CPU/gratis, tanpa API key):**
-  ```env
-  LLM_PROVIDER=ollama
-  LLM_MODEL=qwen2.5:3b
-  LLM_BASE_URL=http://localhost:11434/v1
-  ```
-- **Groq free tier:**
-  ```env
-  LLM_PROVIDER=groq
-  LLM_MODEL=llama-3.1-8b-instant
-  LLM_API_KEY=your_groq_api_key
-  ```
-- **Gemini free tier (OpenAI-compatible endpoint):**
-  ```env
-  LLM_PROVIDER=gemini
-  LLM_MODEL=gemini-2.5-flash
-  LLM_API_KEY=your_gemini_api_key
-  ```
-
----
-
-## 4. Menjalankan Service, Test, dan Evaluasi
-
-### Jalankan API Server
-
-```bash
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Dokumentasi Swagger tersedia di `http://localhost:8000/docs`.
+Swagger UI tersedia di `http://localhost:8000/docs` saat server berjalan.
 
-### Jalankan Test Suite
-
-```bash
-pytest -v
-```
-
-### Jalankan Smoke Evaluation Dataset
+### Docker
 
 ```bash
-python -m scripts.evaluate_samples
+docker build -t inkarier-ai .
+docker run --rm -p 8000:8000 --env-file .env inkarier-ai
 ```
 
 ---
 
-## 5. Kontrak API
+## 8. Pengujian & Script Evaluasi
 
-### `GET /health`
+### Menjalankan Test Suite (Mode Mock)
 
-Response `200 OK`:
-
-```json
-{
-  "status": "ok",
-  "service": "inkarier-ai"
-}
+**Windows PowerShell:**
+```powershell
+$env:LLM_PROVIDER='mock'; python -m pytest -q
 ```
 
-### `POST /internal/ai/v1/evidence/extract`
-
-**Header opsional:**
-- `X-Request-ID`: fallback ID pelacakan bila `request_id` di body kosong.
-- `X-Internal-API-Key`: wajib jika `INTERNAL_API_KEY` diset di `.env`.
-
-**Contoh Request:**
-
-```json
-{
-  "request_id": "req-001",
-  "question_id": "q-001",
-  "question": "Ceritakan pengalaman ketika Anda menyelesaikan konflik dalam tim.",
-  "language": "id",
-  "transcript": "Pada proyek kuliah, tim saya mengalami konflik pembagian tugas. Saya diminta menjadi koordinator. Saya membuat daftar pembagian tugas baru.",
-  "options": {
-    "include_summary": true
-  }
-}
-```
-
-**Contoh Response (`200 OK`):**
-
-```json
-{
-  "request_id": "req-001",
-  "status": "completed",
-  "summary": "Kandidat menjelaskan konflik tim dan langkah koordinasi.",
-  "dimensions": {
-    "situation": {
-      "status": "SUPPORTED",
-      "evidence": [
-        {
-          "text": "Tim mengalami konflik pembagian tugas.",
-          "quote": "tim saya mengalami konflik pembagian tugas",
-          "source_start": 20,
-          "source_end": 62,
-          "verified": true,
-          "confidence": null
-        }
-      ],
-      "missing_information": []
-    },
-    "task": {
-      "status": "SUPPORTED",
-      "evidence": [
-        {
-          "text": "Kandidat bertugas mengoordinasi tim.",
-          "quote": "Saya diminta menjadi koordinator",
-          "source_start": 64,
-          "source_end": 96,
-          "verified": true,
-          "confidence": null
-        }
-      ],
-      "missing_information": []
-    },
-    "action": {
-      "status": "SUPPORTED",
-      "evidence": [
-        {
-          "text": "Kandidat menyusun pembagian ulang tugas.",
-          "quote": "Saya membuat daftar pembagian tugas baru",
-          "source_start": 98,
-          "source_end": 138,
-          "verified": true,
-          "confidence": null
-        }
-      ],
-      "missing_information": []
-    },
-    "result": {
-      "status": "INSUFFICIENT_EVIDENCE",
-      "evidence": [],
-      "missing_information": [
-        "Dampak atau hasil akhir setelah tindakan belum dijelaskan."
-      ]
-    }
-  },
-  "validation": {
-    "all_quotes_verified": true,
-    "warnings": []
-  },
-  "metadata": {
-    "model": "mock/mock-star-extractor",
-    "prompt_version": "star_extraction_v2",
-    "extractor_version": "0.1.0"
-  }
-}
-```
-
-### `POST /internal/ai/v1/interview/evaluate`
-
-Endpoint lengkap untuk Hono.js: menjalankan ekstraksi bukti, verifikasi kutipan, scoring deterministik (`0–4` pada 6 dimensi PRD), pemilihan probe terkurasi, serta feedback Rina yang tervalidasi (dengan fallback deterministik otomatis bila LLM feedback bermasalah).
-
-**Contoh Request:**
-
-```json
-{
-  "request_id": "eval-001",
-  "turn_id": "turn-1",
-  "question_id": "q-conflict-01",
-  "language": "id",
-  "source_modality": "voice",
-  "transcript_edited": true,
-  "transcript": "Pada proyek akhir semester 6, tim saya mengalami konflik karena dua anggota tidak sepakat soal pembagian modul...",
-  "options": {
-    "include_summary": true,
-    "include_feedback": true
-  }
-}
-```
-
-**Contoh Pemanggilan dari Backend Hono.js:**
-
-```ts
-const controller = new AbortController();
-const timeout = setTimeout(() => controller.abort(), 35_000);
-
-try {
-  const res = await fetch(`${process.env.AI_SERVICE_URL}/internal/ai/v1/interview/evaluate`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Request-ID": requestId,
-      ...(process.env.AI_INTERNAL_API_KEY
-        ? { "X-Internal-API-Key": process.env.AI_INTERNAL_API_KEY }
-        : {}),
-    },
-    body: JSON.stringify({
-      request_id: requestId,
-      turn_id: turnId,
-      question_id: questionId,
-      language: "id",
-      source_modality: sourceModality,
-      transcript_edited: transcriptEdited,
-      transcript,
-    }),
-    signal: controller.signal,
-  });
-
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error?.code ?? "AI_SERVICE_ERROR");
-  }
-  return data;
-} finally {
-  clearTimeout(timeout);
-}
-```
-
-**Status HTTP Error Konsisten:**
-- `401` (`UNAUTHORIZED`): header `X-Internal-API-Key` tidak valid/hilang saat `INTERNAL_API_KEY` aktif.
-- `422` (`VALIDATION_ERROR`): field wajib kosong, `question_id` tidak ditemukan saat `question` kosong, atau panjang transkrip melebihi `MAX_TRANSCRIPT_CHARS`.
-- `502` (`LLM_MALFORMED_OUTPUT` / `LLM_PROVIDER_ERROR`): output model bukan JSON valid/sesuai schema atau provider upstream error.
-- `503` (`LLM_TIMEOUT` / `LLM_RATE_LIMIT`): provider timeout atau terkena rate limit.
-
-```json
-{
-  "error": {
-    "code": "LLM_PROVIDER_ERROR",
-    "message": "Evidence extraction provider is temporarily unavailable.",
-    "request_id": "req-001"
-  }
-}
-```
-
-### Fitur Coaching, Tracking, Realtime Assessment, & Learning Path (`/internal/ai/v1/*`)
-
-Seluruh endpoint berikut memakai autentikasi yang sama (`X-Internal-API-Key` atau `Authorization: Bearer <INTERNAL_API_KEY>`) dan mengembalikan format error konsisten (`401`, `422`, `502`, `503`):
-
-- `POST /internal/ai/v1/coaching/review` — Review menyeluruh berbasis bukti terverifikasi, verdict (`READY` / `NEEDS_IMPROVEMENT` / `INSUFFICIENT_EVIDENCE`), checklist perbaikan, dan provenance data asli.
-- `POST /internal/ai/v1/coaching/summary` — Ringkasan (`brief`, `detailed`, atau `bullet_points`) dari satu jawaban maupun multi-turn.
-- `POST /internal/ai/v1/coaching/instructor` — Diagnostik kesalahan terstruktur (`TEAM_ONLY_CONTRIBUTION`, `MISSING_STAR_DIMENSION`, `VAGUE_OR_UNMEASURED_RESULT`, `OFF_TOPIC_OR_LOW_RELEVANCE`, `TOO_SHORT_OR_INCOMPLETE`, `WEAK_STRUCTURE_CLARITY`, `EXCESSIVE_FILLER_WORDS`), panduan instruktur, dan template STAR jujur.
-- `POST /internal/ai/v1/tracking/analyze` — Analisis tren progres lintas waktu, `mastery_level` per dimensi, kesalahan berulang (`persistent` / `occasional` / `improving`), dan `readiness_level`.
-- `POST /internal/ai/v1/assessment/realtime` — Penilaian langsung berbasis data asli & telemetri (WPM, pacing, filler words, cakupan STAR, status `STREAMING_PARTIAL` saat `is_final=false`, serta snapshot kumulatif sesi).
-- `WS /internal/ai/v1/assessment/realtime/ws` — Versi WebSocket streaming untuk penilaian realtime (auth via header `X-Internal-API-Key`, `Authorization: Bearer <key>`, atau query `?api_key=<key>`).
-- `POST /internal/ai/v1/learning-path/generate` — Generator Learning Path & soal tes adaptif (`multiple_choice`, `error_spotting`, `star_scenario`). Set `redact_answer_keys: true` agar `correct_option_id` dihapus dari payload respons dan dikirim tersegel dalam `answer_key_token` (HMAC-SHA256).
-- `POST /internal/ai/v1/learning-path/grade-test` — Penilai tes Learning Path berbasis jawaban asli kandidat (menggunakan `answer_key_token` sebagai sumber kunci jawaban otoritatif saat dikirim).
-
-**Panduan Integrasi Backend Hono.js (`Incarrier-Be-IDNFEST`):**
-1. **Keamanan Kunci Jawaban Learning Path:** Saat memanggil `/learning-path/generate`, selalu kirim `redact_answer_keys: true`. Simpan `answer_key_token` di database backend (jangan pernah dikirim ke browser). Saat user submit jawaban, kirim kembali `items` + `submissions` + `answer_key_token` dari server ke `/learning-path/grade-test`.
-2. **Tracking Progres:** Kumpulkan riwayat evaluasi sesi/tes user dari database backend lalu kirim ke `POST /internal/ai/v1/tracking/analyze`.
-3. **Realtime WebSocket:** Proxy koneksi dari frontend ke `WS /internal/ai/v1/assessment/realtime/ws` melalui backend Hono.js (dengan header `Authorization: Bearer <AI_SERVICE_API_KEY>`).
-
-**Smoke Test Provider Aktif (Live LLM atau Mock):**
+**Linux / macOS:**
 ```bash
-python -m scripts.smoke_ai_features
+LLM_PROVIDER=mock python -m pytest -q
 ```
 
----
+### Script Evaluasi & Benchmark (`scripts/`)
+
+```bash
+python -m scripts.evaluate_samples      # Smoke evaluation terhadap dataset/sample_answers.json
+python -m scripts.smoke_ai_features     # Smoke test fitur coaching, tracking, realtime, & learning path
+python -m scripts.benchmark_pipeline    # Benchmark end-to-end Gate G3
+python -m scripts.export_blind_review   # Ekspor lembar blind human review
+python -m scripts.score_human_review    # Hitung inter-rater agreement hasil blind review
+```
