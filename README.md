@@ -1,20 +1,22 @@
-# INKARIER AI Service (`Incarrier-AI-IDNFEST`)
+# InCarrier AI Service (`Incarrier-AI-IDNFEST`)
 
-Layanan internal **FastAPI** berbasis Python untuk aplikasi produksi **INKARIER** ([https://inkarier.nusagarudastudio.com/](https://inkarier.nusagarudastudio.com/)). Layanan ini menangani ekstraksi bukti wawancara berbasis kerangka **STAR** (`Situation`, `Task`, `Action`, `Result`), verifikasi kutipan verbatim terhadap transkrip asli, penilaian rubrik deterministik `0–4`, umpan balik tervalidasi, pertanyaan adaptif & laporan sesi untuk backend Hono.js, fitur coaching/tracking/realtime assessment/learning path, serta layanan suara **TTS** (*Text-to-Speech*) dan **STT** (*Speech-to-Text*).
+Layanan internal **FastAPI** berbasis Python untuk aplikasi produksi **InCarrier** ([https://inkarier.nusagarudastudio.com/](https://inkarier.nusagarudastudio.com/)). Layanan ini menangani ekstraksi bukti wawancara berbasis kerangka **STAR** (`Situation`, `Task`, `Action`, `Result`), verifikasi kutipan verbatim terhadap transkrip asli, penilaian rubrik deterministik `0–4`, umpan balik tervalidasi, pertanyaan adaptif & laporan sesi untuk backend Hono.js, fitur coaching/tracking/realtime assessment/learning path, serta layanan suara **TTS** (*Text-to-Speech*) dan **STT** (*Speech-to-Text*).
 
 ---
 
 ## 1. Fitur Utama (Sesuai Implementasi Saat Ini)
 
 - **Ekstraksi Bukti STAR & Verifikasi Kutipan**: Mengekstrak bukti dimensi `Situation`, `Task`, `Action`, dan `Result` dari transkrip jawaban kandidat, memverifikasi kutipan substring + offset karakter terhadap transkrip asli (`quote_validator.py`), serta mengklasifikasikan status dimensi secara deterministik (`status_classifier.py`).
-- **Scoring Rubrik Deterministik (`0–4`)**: Menghitung skor terpisah dari LLM menggunakan rubrik berversi `data/rubric_star_v1.json` pada 6 dimensi berbobot (`situation`, `task`, `action`, `result`, `relevance`, `communication_clarity`).
+- **Scoring Rubrik Deterministik (`0–4`)**: Menghitung skor terpisah dari LLM menggunakan rubrik berversi `data/rubric_star_v1.json` pada 6 dimensi berbobot (`situation` `0.15`, `task` `0.15`, `action` `0.25`, `result` `0.20`, `relevance` `0.15`, `communication_clarity` `0.10`).
 - **Pemilihan Probe & Umpan Balik Rina**: Memilih pertanyaan lanjutan (*probe*) deterministik untuk dimensi STAR yang belum terpenuhi (`probe_selector.py`) dan menghasilkan umpan balik persona Rina yang tervalidasi dengan *fallback* deterministik (`feedback_writer.py`).
 - **Kontrak Integrasi Backend Hono.js (`/internal/v1/*`)**: Adapter kontrak ketat (`hono_adapter.py`) untuk ekstraksi bukti, generasi satu pertanyaan wawancara adaptif (mendukung header `Idempotency-Key`), dan pembuatan laporan sesi wawancara.
 - **Coaching, Tracking, Realtime Assessment & Learning Path (`/internal/ai/v1/*`)**:
-  - **Review, Summary, & Instructor**: Review berbasis bukti terverifikasi, ringkasan (`brief`, `detailed`, `bullet_points`), serta diagnostik kesalahan terstruktur dan template STAR.
-  - **Tracking**: Analisis tren progres kronologis, level penguasaan per dimensi, kesalahan berulang, dan tingkat kesiapan.
-  - **Realtime Assessment (REST & WebSocket)**: Evaluasi langsung berbasis transkrip & telemetri (termasuk dukungan streaming via `WS /internal/ai/v1/assessment/realtime/ws`).
-  - **Learning Path & Test Grading**: Generator jalur belajar dan soal tes adaptif dengan opsi `redact_answer_keys: true` (kunci jawaban disegel dalam `answer_key_token` berbasis HMAC-SHA256) serta endpoint penilai tes.
+  - **Review (`POST /internal/ai/v1/coaching/review`)**: Review menyeluruh berbasis bukti terverifikasi, verdict, checklist perbaikan, dan provenance data asli.
+  - **Summary (`POST /internal/ai/v1/coaching/summary`)**: Ringkasan (`brief`, `detailed`, atau `bullet_points`) untuk satu jawaban maupun multi-turn.
+  - **Instructor (`POST /internal/ai/v1/coaching/instructor`)**: Diagnostik kesalahan terstruktur, panduan instruktur, dan template STAR jujur.
+  - **Tracking (`POST /internal/ai/v1/tracking/analyze`)**: Analisis tren progres kronologis, level penguasaan per dimensi, kesalahan berulang, dan tingkat kesiapan.
+  - **Realtime Assessment (`POST /internal/ai/v1/assessment/realtime` & `WS /internal/ai/v1/assessment/realtime/ws`)**: Evaluasi langsung berbasis transkrip & telemetri (termasuk dukungan streaming WebSocket).
+  - **Learning Path & Test Grading (`POST /internal/ai/v1/learning-path/generate` & `POST /internal/ai/v1/learning-path/grade-test`)**: Generator jalur belajar & soal tes adaptif dengan opsi `redact_answer_keys: true` (kunci jawaban disegel dalam `answer_key_token` berbasis HMAC-SHA256) serta penilai jawaban tes.
 - **Layanan Suara TTS & STT (`/internal/ai/v1/speech/*`)**:
   - **TTS (`POST /internal/ai/v1/speech/tts`)**: Sintesis teks ke audio MP3 (`audio/mpeg`) menggunakan `edge-tts` (Microsoft Edge Neural TTS) atau `mock`.
   - **STT (`POST /internal/ai/v1/speech/stt`)**: Transkripsi unggahan audio (`multipart/form-data`) ke teks melalui Gemini multimodal audio, Groq Whisper, OpenAI-compatible, atau `mock`, tanpa menyimpan berkas audio.
@@ -33,16 +35,23 @@ Layanan internal **FastAPI** berbasis Python untuk aplikasi produksi **INKARIER*
 
 ---
 
-## 3. Hubungan Arsitektur (`FE ↔ BE ↔ AI`)
+## 3. Hubungan Arsitektur (`FE ↔ BE ↔ AI`) & Panduan Integrasi
 
 ```text
 [Frontend Web]  <── HTTPS ──>  [Backend Hono.js]  <── HTTP / WS (Internal API Key) ──>  [AI Service FastAPI]
- (INKARIER FE)                (Incarrier-Be-IDNFEST)                                   (Incarrier-AI-IDNFEST)
+ (InCarrier FE)               (Incarrier-Be-IDNFEST)                                   (Incarrier-AI-IDNFEST)
 ```
 
-- **Frontend (FE)**: Berinteraksi hanya dengan Backend (mengirim jawaban teks/audio, menampilkan pertanyaan, skor, umpan balik, coaching, dan learning path). Tidak pernah memegang `INTERNAL_API_KEY` atau `answer_key_token`.
-- **Backend Hono.js (BE)**: Mengelola autentikasi pengguna, sesi wawancara, database, penyimpanan `answer_key_token`, serta meneruskan permintaan ke AI Service menggunakan header `Authorization: Bearer <INTERNAL_API_KEY>` atau `X-Internal-API-Key` (dan `X-Request-ID` / `X-Request-Id` untuk pelacakan).
+- **Frontend (FE)**: Berinteraksi hanya dengan Backend (mengirim jawaban teks/audio, menampilkan pertanyaan, skor, umpan balik, coaching, dan learning path). Frontend tidak pernah memegang `INTERNAL_API_KEY` atau `answer_key_token`.
+- **Backend Hono.js (BE — `Incarrier-Be-IDNFEST`)**: Mengelola autentikasi pengguna, sesi wawancara, database, penyimpanan `answer_key_token`, serta meneruskan permintaan ke AI Service menggunakan header `Authorization: Bearer <INTERNAL_API_KEY>` atau `X-Internal-API-Key` (serta `X-Request-ID` / `X-Request-Id` untuk pelacakan).
 - **AI Service FastAPI (AI — repo ini)**: Layanan *stateless* yang menjalankan pemrosesan LLM/deterministik/speech dan mengembalikan respons terstruktur beserta kode error konsisten (`401`, `413`, `422`, `502`, `503`).
+
+### Catatan Integrasi Backend Hono.js
+
+1. **Autentikasi Internal**: Kirim `Authorization: Bearer <INTERNAL_API_KEY>` atau `X-Internal-API-Key: <INTERNAL_API_KEY>` pada setiap permintaan.
+2. **Keamanan Kunci Jawaban Learning Path**: Saat memanggil `POST /internal/ai/v1/learning-path/generate`, kirim `redact_answer_keys: true` dan simpan `answer_key_token` di database backend (jangan dikirim ke browser). Saat pengguna mengirim jawaban, teruskan `items` + `submissions` + `answer_key_token` ke `POST /internal/ai/v1/learning-path/grade-test`.
+3. **Tracking Progres**: Kumpulkan riwayat evaluasi sesi/tes pengguna dari database backend lalu kirim ke `POST /internal/ai/v1/tracking/analyze`.
+4. **Realtime WebSocket**: Proxy koneksi dari frontend ke `WS /internal/ai/v1/assessment/realtime/ws` melalui backend dengan header `Authorization: Bearer <INTERNAL_API_KEY>` atau `X-Internal-API-Key` (juga mendukung query `?api_key=<key>`).
 
 ---
 
@@ -135,12 +144,12 @@ Layanan internal **FastAPI** berbasis Python untuk aplikasi produksi **INKARIER*
 
 ## 5. Variabel Environment
 
-Salin `.env.example` menjadi `.env` untuk pengembangan lokal (`.env` sudah masuk `.gitignore` dan tidak boleh di-commit). Semua variabel berikut didefinisikan di `app/core/config.py`:
+Salin `.env.example` menjadi `.env` untuk pengembangan lokal (`.env` sudah masuk `.gitignore` dan tidak boleh di-commit). Seluruh variabel berikut didefinisikan di `app/core/config.py`:
 
 | Variabel | Default di `config.py` | Keterangan |
 | --- | --- | --- |
 | `APP_ENV` | `development` | Lingkungan runtime (`development`, `production`, `prod`, `staging`) |
-| `APP_NAME` | `inkarier-ai` | Nama service yang dikembalikan oleh `GET /health` |
+| `APP_NAME` | `inkarier-ai` | Nilai `service` yang dikembalikan oleh `GET /health` |
 | `LOG_LEVEL` | `INFO` | Level logging aplikasi |
 | `LLM_PROVIDER` | `mock` | Provider LLM: `mock`, `gemini`, `groq`, `ollama`, atau `openai_compatible` |
 | `LLM_MODEL` | `mock-star-extractor` | Nama model pada provider LLM aktif |
@@ -169,6 +178,13 @@ Salin `.env.example` menjadi `.env` untuk pengembangan lokal (`.env` sudah masuk
 | `STT_MAX_AUDIO_BYTES` | `10485760` | Batas ukuran maksimum file audio STT dalam byte (10 MB) |
 | `STT_TIMEOUT_SECONDS` | `30.0` | Timeout HTTP (detik) untuk permintaan STT |
 
+### Contoh Pengaturan Provider LLM
+
+- **Pengembangan/test lokal tanpa internet (`mock`)**: `LLM_PROVIDER=mock`, `LLM_MODEL=mock-star-extractor`
+- **Ollama lokal**: `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen2.5:3b`, `LLM_BASE_URL=http://localhost:11434/v1`
+- **Groq**: `LLM_PROVIDER=groq`, `LLM_MODEL=llama-3.1-8b-instant`, isi `LLM_API_KEY`
+- **Gemini (OpenAI-compatible endpoint)**: `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-2.5-flash`, isi `LLM_API_KEY`
+
 ---
 
 ## 6. Daftar Endpoint API
@@ -179,7 +195,7 @@ Seluruh endpoint di bawah diambil langsung dari `app/main.py` dan `app/api/route
 - `GET /health` — Mengembalikan `{"status": "ok", "service": "<APP_NAME>"}`.
 
 ### Kontrak Backend Hono.js (`app/api/routes/hono_v1.py`)
-- `POST /internal/v1/evidence-extractions` — Ekstraksi bukti & scoring STAR sesuai kontrak ketat Hono.js.
+- `POST /internal/v1/evidence-extractions` — Ekstraksi bukti & scoring STAR sesuai kontrak ketat Hono.js (`HonoEvidenceExtractionRequest` → `HonoEvidenceExtractionResponse`).
 - `POST /internal/v1/interview/next-question` — Generasi satu pertanyaan wawancara adaptif (mendukung header `Idempotency-Key`).
 - `POST /internal/v1/interview/reports` — Generasi laporan ringkasan sesi wawancara.
 
@@ -198,8 +214,30 @@ Seluruh endpoint di bawah diambil langsung dari `app/main.py` dan `app/api/route
 - `POST /internal/ai/v1/learning-path/grade-test` — Penilai jawaban tes Learning Path (menggunakan `answer_key_token` otoritatif bila dikirim).
 
 ### Layanan Speech TTS & STT (`app/api/routes/speech.py`)
-- `POST /internal/ai/v1/speech/tts` — Sintesis teks ke audio `audio/mpeg` (MP3). Input JSON: `text`, `language` (`id`, `en`, `id-ID`, `en-US`), `rate` (`0.5–2.0`), `voice` (opsional). Respons menyertakan header `Cache-Control: no-store`, `X-TTS-Provider`, dan `X-TTS-Voice`.
-- `POST /internal/ai/v1/speech/stt` — Transkripsi audio ke teks (`multipart/form-data` dengan field `file` dan `language`, default `id-ID`). Mengembalikan JSON `transcript`, `language`, `provider`, `model`, `duration_seconds`, `confidence`.
+- `POST /internal/ai/v1/speech/tts` — Sintesis teks ke audio `audio/mpeg` (MP3).
+  - **Body JSON**:
+    ```json
+    {
+      "text": "Halo, silakan perkenalkan diri Anda secara singkat.",
+      "language": "id-ID",
+      "rate": 1.0,
+      "voice": null
+    }
+    ```
+  - **Respons (`200 OK`)**: biner MP3 (`Content-Type: audio/mpeg`) dengan header `Cache-Control: no-store`, `X-TTS-Provider`, dan `X-TTS-Voice`.
+- `POST /internal/ai/v1/speech/stt` — Transkripsi audio ke teks (`multipart/form-data`).
+  - **Form fields**: `file` (audio: `webm`, `ogg`, `mp3`, `m4a`/`mp4`, `wav`, `flac`; maks. `STT_MAX_AUDIO_BYTES`), `language` (opsional, default `"id-ID"`).
+  - **Respons (`200 OK`)**:
+    ```json
+    {
+      "transcript": "Saya memimpin proyek aplikasi kampus selama tiga bulan.",
+      "language": "id",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "duration_seconds": null,
+      "confidence": null
+    }
+    ```
 
 ### Format Error Konsisten
 
@@ -215,7 +253,12 @@ Seluruh error terkontrol dikembalikan dalam bentuk:
 }
 ```
 
-Kode status umum: `401` (`UNAUTHORIZED`), `413` (`PAYLOAD_TOO_LARGE` pada STT), `422` (`VALIDATION_ERROR`), `502` (`LLM_MALFORMED_OUTPUT`, `LLM_PROVIDER_ERROR`, `TTS_PROVIDER_ERROR`, `STT_PROVIDER_ERROR`), `503` (`LLM_TIMEOUT`, `LLM_RATE_LIMIT`, `TTS_TIMEOUT`, `STT_NOT_CONFIGURED`, `STT_TIMEOUT`, `STT_RATE_LIMIT`).
+Kode status umum:
+- `401` — `UNAUTHORIZED`
+- `413` — `PAYLOAD_TOO_LARGE` (ukuran file audio STT melebihi batas)
+- `422` — `VALIDATION_ERROR`
+- `502` — `LLM_MALFORMED_OUTPUT`, `LLM_PROVIDER_ERROR`, `TTS_PROVIDER_ERROR`, `STT_PROVIDER_ERROR`
+- `503` — `LLM_TIMEOUT`, `LLM_RATE_LIMIT`, `TTS_TIMEOUT`, `STT_NOT_CONFIGURED`, `STT_TIMEOUT`, `STT_RATE_LIMIT`
 
 ---
 
@@ -241,13 +284,13 @@ cp .env.example .env
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Swagger UI tersedia di `http://localhost:8000/docs` saat server berjalan.
+Dokumentasi Swagger UI tersedia di `http://localhost:8000/docs` saat server berjalan.
 
 ### Docker
 
 ```bash
-docker build -t inkarier-ai .
-docker run --rm -p 8000:8000 --env-file .env inkarier-ai
+docker build -t incarrier-ai .
+docker run --rm -p 8000:8000 --env-file .env incarrier-ai
 ```
 
 ---
@@ -275,3 +318,13 @@ python -m scripts.benchmark_pipeline    # Benchmark end-to-end Gate G3
 python -m scripts.export_blind_review   # Ekspor lembar blind human review
 python -m scripts.score_human_review    # Hitung inter-rater agreement hasil blind review
 ```
+
+---
+
+## 9. Dokumentasi Bersama (`docs/`)
+
+Repository ini menyimpan salinan dokumen bersama lintas tim di folder `docs/`:
+- `docs/PRD.md` — Product Requirements Document
+- `docs/ARCHITECTURE.md` — Desain arsitektur sistem
+- `docs/API_CONTRACT.md` — Kontrak API lintas layanan
+- `docs/DECISIONS.md` — Architecture Decision Records (ADR)
